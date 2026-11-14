@@ -53,7 +53,7 @@ function Brand({ dark = false }: { dark?: boolean }) {
 
 function Landing({ onStart }: { onStart: () => void }) {
   return <main className="min-h-screen bg-[#101010] text-white">
-    <section className="relative flex min-h-[680px] flex-col overflow-hidden bg-cover bg-center" style={{ backgroundImage: "linear-gradient(180deg,rgba(6,18,20,.48),rgba(15,10,8,.38) 50%,#101010 100%),url('https://hebbkx1anhila5yf.public.blob.vercel-storage.com/THEGOATHD1-F7NZ7eWTr4aAVhAL0biAzuU5V6OYqU.png')" }}>
+    <section className="relative flex min-h-[680px] flex-col overflow-hidden bg-cover bg-center" style={{ backgroundImage: "linear-gradient(180deg,rgba(6,18,20,.42),rgba(15,10,8,.28) 50%,#101010 100%),url('/images/vytal-hero.png')" }}>
       <header className="relative z-10 flex items-center justify-between px-5 py-5 sm:px-10 lg:px-14">
         <Brand dark />
         <nav className="hidden items-center gap-9 text-sm sm:flex"><a href="#how">How it works</a><a href="#coach">AI coach</a></nav>
