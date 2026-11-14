@@ -1,10 +1,10 @@
 'use client'
 
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   Activity, ArrowDown, ArrowLeft, ArrowRight, BarChart3, CalendarDays, Check,
-  ChevronLeft, ChevronRight, CircleHelp, Dumbbell, Flame, HeartPulse, Leaf,
-  MessageCircle, Plus, Send, Sparkles, Timer, Utensils, Weight, X,
+  ChevronLeft, ChevronRight, CircleHelp, ClipboardCheck, Dumbbell, Flame, HeartPulse, Leaf,
+  MessageCircle, Minus, Plus, Send, ShieldCheck, Sparkles, Timer, UserRound, Utensils, Weight, X,
 } from 'lucide-react'
 
 type Step = 'goal' | 'experience' | 'injuries' | 'equipment' | 'food' | 'consent'
@@ -52,28 +52,37 @@ function Brand({ dark = false }: { dark?: boolean }) {
 }
 
 function Landing({ onStart, onDemo }: { onStart: () => void; onDemo: () => void }) {
-  return <main className="min-h-screen bg-[#101010] text-white">
-    <section className="relative flex min-h-[680px] flex-col overflow-hidden bg-cover bg-center" style={{ backgroundImage: "linear-gradient(180deg,rgba(6,18,20,.42),rgba(15,10,8,.28) 50%,#101010 100%),url('/images/vytal-hero.png')" }}>
+  const steps = [
+    { number: '01', title: 'Start with you', description: 'Share your goals, experience, and what you have access to.', icon: UserRound, color: 'from-[#ffe1d6] to-[#ffbba4]', tilt: 'lg:-rotate-2' },
+    { number: '02', title: 'Build your plan', description: 'Your coach shapes a plan around your preferences and limits.', icon: Sparkles, color: 'from-[#ffd4cb] to-[#ff9f8e]', tilt: 'lg:translate-y-5 lg:rotate-2' },
+    { number: '03', title: 'Make it yours', description: 'Review each workout, track your sets, and adjust as you go.', icon: ClipboardCheck, color: 'from-[#ffe4c8] to-[#ffc49e]', tilt: 'lg:-translate-y-1 lg:-rotate-1' },
+    { number: '04', title: 'See your progress', description: 'Keep your sessions, nutrition, and milestones moving together.', icon: ShieldCheck, color: 'from-[#ffd1bd] to-[#ffa17e]', tilt: 'lg:translate-y-4 lg:rotate-2' },
+  ]
+
+  return <main className="min-h-screen overflow-hidden bg-[#101010] text-white">
+    <section className="relative flex min-h-[680px] flex-col overflow-hidden bg-cover bg-center sm:min-h-[760px]" style={{ backgroundImage: "linear-gradient(180deg,rgba(5,18,22,.48),rgba(22,9,4,.18) 44%,#101010 100%),url('/images/vytal-hero.png')" }}>
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_38%,rgba(255,102,38,.12),transparent_58%)]" />
       <header className="relative z-10 flex items-center justify-between px-5 py-5 sm:px-10 lg:px-14">
         <Brand dark />
-        <nav className="hidden items-center gap-9 text-sm sm:flex"><a href="#how">How it works</a><a href="#coach">AI coach</a></nav>
-        <button onClick={onStart} className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition hover:bg-orange-100">Sign up</button>
+        <nav aria-label="Main navigation" className="hidden items-center gap-9 text-sm text-white/85 sm:flex"><a className="transition hover:text-[#ff7040]" href="#how">Features</a><a className="transition hover:text-[#ff7040]" href="#coach">AI Coach</a></nav>
+        <button onClick={onStart} className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition hover:bg-[#ffe2d5]">Sign up now</button>
       </header>
       <div className="relative z-10 mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-5 pb-24 text-center">
-        <p className="mb-5 text-xs font-semibold uppercase tracking-[.3em] text-orange-200">Your training, with intention</p>
-        <h1 className="max-w-3xl text-5xl font-extrabold leading-[.98] tracking-[-.055em] sm:text-7xl">Train smart.<br />Move with intention.</h1>
-        <p className="mt-6 max-w-2xl text-base leading-relaxed text-white/85 sm:text-lg">A personal AI coach for workouts that fit your life, nutrition you can actually track, and progress you can feel.</p>
-        <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row"><button onClick={onStart} className="inline-flex items-center gap-3 rounded-full border border-white/70 px-6 py-3 text-sm font-semibold transition hover:border-[#ff4d0a] hover:bg-[#ff4d0a]">Build my free plan <ArrowRight size={16} /></button><button onClick={onDemo} className="rounded-full px-5 py-3 text-sm font-medium text-white/75 underline decoration-white/30 underline-offset-4 hover:text-white">Explore the app preview</button></div>
+        <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/20 px-4 py-2 text-[11px] font-semibold uppercase tracking-[.24em] text-orange-100 backdrop-blur-sm"><span className="size-1.5 rounded-full bg-[#ff4d0a] shadow-[0_0_12px_#ff4d0a]"/>Train with intention</p>
+        <h1 className="max-w-3xl text-5xl font-extrabold leading-[.94] tracking-[-.055em] drop-shadow-[0_4px_24px_rgba(0,0,0,.3)] sm:text-7xl">Train smart.<br />Move with intention.</h1>
+        <p className="mt-6 max-w-2xl text-base leading-relaxed text-white/90 sm:text-lg">Workouts, nutrition tracking, and a coach that helps you build a routine around real life.</p>
+        <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row"><button onClick={onStart} className="inline-flex items-center gap-3 rounded-full border border-white/75 bg-white/[.06] px-6 py-3 text-sm font-semibold backdrop-blur-sm transition hover:border-[#ff4d0a] hover:bg-[#ff4d0a]">Try VYTAL for free <ArrowRight size={16} /></button><button onClick={onDemo} className="rounded-full px-5 py-3 text-sm font-medium text-white/80 underline decoration-white/40 underline-offset-4 transition hover:text-white">Explore the app preview</button></div>
       </div>
-      <a href="#how" aria-label="Scroll to how it works" className="absolute bottom-9 left-1/2 z-10 -translate-x-1/2 rounded-full border border-white/30 p-3 text-white/80"><ArrowDown size={18} /></a>
+      <a href="#how" aria-label="Scroll to features" className="absolute bottom-9 left-1/2 z-10 -translate-x-1/2 rounded-full border border-white/45 bg-black/15 p-3 text-white/85 backdrop-blur-sm transition hover:border-[#ff7040] hover:text-[#ff7040]"><ArrowDown size={18} /></a>
     </section>
-    <section id="how" className="mx-auto max-w-6xl px-5 pb-16 pt-10 sm:px-8 sm:pb-24">
-      <div className="text-center"><span className="rounded-full border border-[#ff4d0a]/50 px-4 py-2 text-xs font-semibold uppercase tracking-[.18em] text-[#ff6b32]">How it works</span><h2 className="mx-auto mt-7 max-w-2xl text-3xl font-bold tracking-tight sm:text-5xl">A plan that starts with you.</h2><p className="mx-auto mt-4 max-w-xl text-sm text-white/65 sm:text-base">From your first check-in to your next personal best, VYTAL keeps your training connected.</p></div>
-      <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[['01','You','Share your goals, experience, and what you have access to.'],['02','Your AI coach','A tailored plan built around your preferences and limitations.'],['03','You take the lead','Review workouts, log your sessions, and keep your momentum.'],['04','Real progress','Track your habits, nutrition, and milestones over time.']].map(([n,title,text])=><article key={n} className="rounded-2xl border border-white/10 bg-white/[.045] p-6"><span className="text-sm font-bold text-[#ff5a19]">{n}</span><h3 className="mt-8 text-xl font-semibold">{title}</h3><p className="mt-2 text-sm leading-relaxed text-white/60">{text}</p></article>)}
+    <section id="how" className="relative mx-auto max-w-7xl px-5 pb-20 pt-10 sm:px-8 sm:pb-28 sm:pt-14">
+      <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-40 size-[28rem] -translate-x-1/2 rounded-full bg-[#ff4d0a]/[.07] blur-[100px]" />
+      <div className="relative text-center"><span className="inline-flex rounded-full border border-[#ff4d0a]/50 bg-[#ff4d0a]/[.06] px-4 py-2 text-xs font-semibold uppercase tracking-[.18em] text-[#ff784c]">How it works</span><h2 className="mx-auto mt-7 max-w-3xl text-3xl font-bold leading-tight tracking-tight sm:text-5xl">A plan that starts with you.<br className="hidden sm:block"/> Progress that feels like yours.</h2><p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-white/60 sm:text-base">From your first check-in to your next personal best, VYTAL keeps your training connected.</p></div>
+      <div className="relative mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
+        {steps.map(({ number, title, description, icon: Icon, color, tilt })=><article key={number} className={`group relative min-h-[250px] overflow-hidden rounded-[1.6rem] border border-white/40 bg-gradient-to-br ${color} p-6 text-[#24140f] shadow-[0_18px_55px_rgba(255,80,24,.16)] transition duration-500 hover:-translate-y-2 hover:rotate-0 hover:shadow-[0_24px_70px_rgba(255,80,24,.3)] ${tilt}`}><div aria-hidden="true" className="absolute -right-9 -top-12 size-40 rounded-full bg-white/45 blur-2xl transition duration-500 group-hover:scale-125"/><div className="relative flex items-start justify-between"><span className="text-xs font-bold tracking-[.18em] text-[#6d3828]/65">{number} / 04</span><span className="rounded-2xl border border-black/10 bg-white/40 p-3 shadow-sm backdrop-blur-sm"><Icon aria-hidden="true" size={23}/></span></div><div className="relative mt-10"><h3 className="text-xl font-bold tracking-tight">{title}</h3><p className="mt-2 max-w-[16rem] text-sm leading-relaxed text-[#3a2821]/75">{description}</p></div><div aria-hidden="true" className="absolute bottom-0 left-0 h-1 w-0 bg-[#ff4d0a] transition-all duration-500 group-hover:w-full"/></article>)}
       </div>
-      <div id="coach" className="mt-8 flex flex-col gap-5 rounded-3xl border border-white/10 bg-gradient-to-br from-[#26170f] to-[#151515] p-7 sm:flex-row sm:items-center sm:justify-between sm:p-10"><div><p className="flex items-center gap-2 text-sm font-semibold text-[#ff7040]"><Sparkles size={16}/> YOUR AI COACH</p><h3 className="mt-3 text-2xl font-bold sm:text-3xl">More than a plan generator.</h3><p className="mt-2 max-w-xl text-sm leading-relaxed text-white/65">Ask questions, explore exercise swaps, and shape a draft together. You decide what becomes your plan.</p></div><button onClick={onStart} className="shrink-0 rounded-xl bg-[#ff4d0a] px-6 py-3 text-sm font-bold text-black hover:bg-[#ff7038]">Get started <ArrowRight className="ml-2 inline" size={16}/></button></div>
-      <p className="mt-12 text-center text-xs text-white/45">VYTAL supports your fitness journey — it is not a substitute for medical advice.</p>
+      <div id="coach" className="relative mt-8 flex flex-col gap-5 overflow-hidden rounded-[1.8rem] border border-white/10 bg-gradient-to-br from-[#2a1a13] via-[#1a1716] to-[#151515] p-7 shadow-[0_20px_70px_rgba(0,0,0,.24)] sm:flex-row sm:items-center sm:justify-between sm:p-10"><div aria-hidden="true" className="absolute -right-16 -top-24 size-64 rounded-full bg-[#ff4d0a]/15 blur-3xl"/><div className="relative"><p className="flex items-center gap-2 text-sm font-semibold text-[#ff8058]"><Sparkles size={16}/> YOUR AI COACH</p><h3 className="mt-3 text-2xl font-bold sm:text-3xl">More than a plan generator.</h3><p className="mt-2 max-w-xl text-sm leading-relaxed text-white/65">Ask questions, explore exercise swaps, and shape a draft together. You decide what becomes your plan.</p></div><button onClick={onStart} className="relative shrink-0 rounded-xl bg-[#ff4d0a] px-6 py-3 text-sm font-bold text-black transition hover:bg-[#ff7038]">Get started <ArrowRight className="ml-2 inline" size={16}/></button></div>
+      <p className="relative mt-12 text-center text-xs text-white/45">VYTAL supports your fitness journey — it is not a substitute for medical advice.</p>
     </section>
   </main>
 }
@@ -148,10 +157,93 @@ function Coach({ token, demo }: { token:string; demo:boolean }) {
  return <div className="flex min-h-[70vh] flex-col rounded-2xl border border-white/10 bg-[#191919]"><header className="flex items-center gap-3 border-b border-white/8 p-5"><span className="rounded-xl bg-[#ff4d0a]/15 p-2 text-[#ff7040]"><Sparkles size={19}/></span><div><h1 className="font-bold">VYTAL Coach</h1><p className="text-xs text-white/40">Personalized to your goals and training</p></div></header>{demo&&<p className="mx-4 mt-4 rounded-xl border border-[#ff4d0a]/25 bg-[#ff4d0a]/[.07] px-4 py-3 text-xs text-[#ffbc9f]">Sample coach chat — responses are not generated by AI in preview mode.</p>}<div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">{messages.map((m,i)=><div key={i} className={`max-w-[88%] rounded-2xl p-4 text-sm leading-relaxed ${m.role==='user'?'ml-auto bg-[#ff4d0a] text-black':'bg-white/[.06] text-white/85'}`}>{m.content||'Thinking…'}</div>)}{error&&<p role="alert" className="text-sm text-red-300">{error}</p>}{busy&&<p className="text-xs text-white/40">Your coach is thinking…</p>}</div><div className="border-t border-white/8 p-4"><div className="mb-3 flex flex-wrap gap-2">{['Build me a 3-day plan','What can replace push-ups?','How am I progressing?'].map(s=><button key={s} onClick={()=>setText(s)} className="rounded-full border border-white/10 px-3 py-2 text-xs text-white/55 hover:border-[#ff4d0a]/60">{s}</button>)}</div><form onSubmit={send} className="flex gap-2"><label htmlFor="coach-input" className="sr-only">Message your coach</label><input id="coach-input" value={text} onChange={e=>setText(e.target.value)} placeholder="Ask your coach anything…" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm outline-none placeholder:text-white/35 focus:border-[#ff4d0a]"/><button disabled={busy||!text.trim()} aria-label="Send message" className="rounded-xl bg-[#ff4d0a] px-4 text-black disabled:opacity-40"><Send size={17}/></button></form></div></div>
 }
 
+type WorkoutExercise = { name:string; type:'reps'|'timed'|'rep_failure'|'timed_failure'; sets:number; targetReps?:number; targetSeconds?:number; restSeconds:number; weight:number }
+type SessionPhase = 'ready'|'countdown'|'active'|'paused'|'log'|'rest'|'complete'
+
+const workoutExercises:WorkoutExercise[] = [
+ { name:'Dumbbell bench press', type:'reps', sets:3, targetReps:8, restSeconds:90, weight:20 },
+ { name:'Seated cable row', type:'reps', sets:3, targetReps:10, restSeconds:75, weight:25 },
+ { name:'Shoulder press', type:'rep_failure', sets:2, restSeconds:75, weight:12 },
+ { name:'Plank hold', type:'timed', sets:2, targetSeconds:45, restSeconds:60, weight:0 },
+ { name:'Farmer carry', type:'timed_failure', sets:2, restSeconds:60, weight:16 },
+]
+
 function WorkoutSession({ onExit }: { onExit:()=>void }) {
- const exercises=['Dumbbell bench press','Seated cable row','Shoulder press','Lat pulldown','Cable fly'];const [index,setIndex]=useState(0);const [done,setDone]=useState(false);const [timer,setTimer]=useState(false)
- if(done)return <div className="mx-auto max-w-xl rounded-3xl border border-white/10 bg-[#191919] p-8 text-center"><span className="mx-auto flex size-14 items-center justify-center rounded-full bg-[#ff4d0a]/15 text-[#ff7040]"><Check size={26}/></span><h1 className="mt-5 text-2xl font-bold">Session complete.</h1><p className="mt-2 text-sm text-white/55">Nice work showing up for yourself today.</p><button onClick={onExit} className="mt-6 rounded-xl bg-[#ff4d0a] px-5 py-3 font-bold text-black">Back to today</button></div>
- return <section className="mx-auto max-w-2xl rounded-3xl border border-white/10 bg-[#191919] p-6 sm:p-9"><button onClick={onExit} className="text-sm text-white/50"><X className="mr-1 inline" size={15}/> End session</button><div className="mt-7 flex items-center justify-between"><div><p className="text-xs uppercase tracking-widest text-white/40">Exercise {index+1} of {exercises.length}</p><h1 className="mt-2 text-2xl font-bold">{exercises[index]}</h1></div><span className="rounded-xl bg-[#ff4d0a]/15 p-3 text-[#ff7040]"><Dumbbell size={22}/></span></div><div className="mt-7 rounded-2xl bg-white/[.04] p-5"><p className="text-sm text-white/55">Set {index+1} <span className="mx-2">·</span> 8–10 reps</p><div className="mt-4 grid grid-cols-2 gap-3"><label className="text-xs text-white/50">Reps<input aria-label="Repetitions completed" type="number" placeholder="0" className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 p-3 text-lg text-white"/></label><label className="text-xs text-white/50">Weight (kg)<input aria-label="Weight used in kg" type="number" placeholder="0" className="mt-2 w-full rounded-xl border border-white/10 bg-black/20 p-3 text-lg text-white"/></label></div></div>{timer&&<p className="mt-4 flex items-center gap-2 text-sm text-[#ff7040]"><Timer size={16}/> Rest timer running · 01:30</p>}<div className="mt-6 flex gap-3"><button onClick={()=>setTimer(true)} className="flex-1 rounded-xl border border-white/15 py-3 text-sm font-semibold">Rest timer</button><button onClick={()=>index<exercises.length-1?setIndex(index+1):setDone(true)} className="flex-1 rounded-xl bg-[#ff4d0a] py-3 text-sm font-bold text-black">{index<exercises.length-1?'Log set & next':'Finish workout'} <ArrowRight className="ml-1 inline" size={15}/></button></div><div className="mt-5 h-1 overflow-hidden rounded bg-white/10"><div className="h-full rounded bg-[#ff4d0a]" style={{width:`${((index+1)/exercises.length)*100}%`}}/></div></section>
+ const [index,setIndex]=useState(0)
+ const [setNumber,setSetNumber]=useState(1)
+ const [phase,setPhase]=useState<SessionPhase>('ready')
+ const [countdown,setCountdown]=useState(3)
+ const [reps,setReps]=useState(workoutExercises[0].targetReps ?? 0)
+ const [weight,setWeight]=useState(workoutExercises[0].weight)
+ const [secondsLeft,setSecondsLeft]=useState(workoutExercises[0].targetSeconds ?? 0)
+ const [elapsedSeconds,setElapsedSeconds]=useState(0)
+ const [restSeconds,setRestSeconds]=useState(workoutExercises[0].restSeconds)
+ const [loggedSets,setLoggedSets]=useState(0)
+ const exercise=workoutExercises[index]
+ const isTimed=exercise.type==='timed'||exercise.type==='timed_failure'
+ const timeValue=exercise.type==='timed_failure'?elapsedSeconds:secondsLeft
+ const formatTime=(seconds:number)=>`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`
+
+ useEffect(()=>{
+  if(phase==='countdown'){
+   const timer=window.setTimeout(()=>{
+    if(countdown<=1){setCountdown(0);setPhase('active')}
+    else setCountdown(value=>value-1)
+   },1000)
+   return ()=>window.clearTimeout(timer)
+  }
+  if(phase==='active'&&exercise.type==='timed'&&secondsLeft<=0){
+   setLoggedSets(value=>value+1);setRestSeconds(exercise.restSeconds);setPhase('rest');return
+  }
+  if(phase==='active'&&exercise.type==='timed'){
+   const timer=window.setTimeout(()=>setSecondsLeft(value=>value-1),1000)
+   return ()=>window.clearTimeout(timer)
+  }
+  if(phase==='active'&&exercise.type==='timed_failure'){
+   const timer=window.setTimeout(()=>setElapsedSeconds(value=>value+1),1000)
+   return ()=>window.clearTimeout(timer)
+  }
+  if(phase==='rest'&&restSeconds>0){
+   const timer=window.setTimeout(()=>setRestSeconds(value=>value-1),1000)
+   return ()=>window.clearTimeout(timer)
+  }
+ },[phase,countdown,exercise,secondsLeft,restSeconds])
+
+ const startExercise=()=>{setCountdown(3);setSecondsLeft(exercise.targetSeconds??0);setElapsedSeconds(0);setPhase('countdown')}
+ const finishSet=()=>{if(exercise.type==='timed_failure'){setPhase('log');return}setPhase('log')}
+ const logSet=()=>{setLoggedSets(value=>value+1);setRestSeconds(exercise.restSeconds);setPhase('rest')}
+ const continueSession=()=>{
+  if(setNumber<exercise.sets){
+   setSetNumber(value=>value+1);setReps(exercise.targetReps??0);setWeight(exercise.weight);setSecondsLeft(exercise.targetSeconds??0);setElapsedSeconds(0);setPhase('ready');return
+  }
+  if(index<workoutExercises.length-1){
+   const next=workoutExercises[index+1];setIndex(value=>value+1);setSetNumber(1);setReps(next.targetReps??0);setWeight(next.weight);setSecondsLeft(next.targetSeconds??0);setElapsedSeconds(0);setPhase('ready');return
+  }
+  setPhase('complete')
+ }
+ const adjust=(value:number,change:number,min=0)=>Math.max(min,value+change)
+
+ if(phase==='complete') return <div className="mx-auto max-w-xl rounded-[2rem] border border-white/10 bg-[#191919] p-8 text-center shadow-[0_20px_70px_rgba(255,77,10,.12)] sm:p-12"><span className="mx-auto flex size-16 items-center justify-center rounded-full bg-[#ff4d0a]/15 text-[#ff7040]"><Check size={28}/></span><p className="mt-6 text-xs font-semibold uppercase tracking-[.2em] text-[#ff7040]">Session complete</p><h1 className="mt-3 text-3xl font-bold">That&apos;s a wrap.</h1><p className="mt-3 text-sm text-white/55">You logged {loggedSets} sets. Nice work showing up for yourself today.</p><button onClick={onExit} className="mt-7 rounded-xl bg-[#ff4d0a] px-5 py-3 font-bold text-black">Back to today</button></div>
+
+ return <section className="mx-auto max-w-3xl overflow-hidden rounded-[2rem] border border-white/10 bg-[#191919] shadow-[0_20px_70px_rgba(0,0,0,.28)]">
+  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/8 px-5 py-4 sm:px-8"><button onClick={onExit} className="inline-flex items-center gap-2 text-sm text-white/55 transition hover:text-white"><X size={15}/> End session</button><p className="text-xs font-semibold uppercase tracking-[.16em] text-white/45">Upper body · Preview workout</p></div>
+  <div className="p-5 sm:p-8">
+   <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.18em] text-[#ff7040]">Exercise {index+1} of {workoutExercises.length}</p><h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{exercise.name}</h1><p className="mt-2 text-sm text-white/45">{exercise.sets} sets <span className="mx-1">·</span> {exercise.type==='timed'?`${exercise.targetSeconds}s target`:exercise.type==='timed_failure'?'Stopwatch · go at your pace':exercise.type==='rep_failure'?'As many good reps as you can':'Target '+exercise.targetReps+' reps'}</p></div><span className="rounded-2xl border border-[#ff4d0a]/20 bg-[#ff4d0a]/10 p-3 text-[#ff7040]"><Dumbbell size={22}/></span></div>
+   <div className="mt-6 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-[#ff4d0a] to-[#ff9b60] transition-all duration-500" style={{width:`${((index+(setNumber-1)/exercise.sets)/workoutExercises.length)*100}%`}}/></div>
+   <div className="mt-6 rounded-3xl border border-white/8 bg-[#111] p-5 sm:p-7">
+    <div className="flex items-center justify-between"><span className="rounded-full bg-white/[.06] px-3 py-1.5 text-xs font-semibold text-white/65">SET {setNumber} <span className="text-white/30">/ {exercise.sets}</span></span><span className="text-xs text-white/40">Rest · {exercise.restSeconds}s</span></div>
+    {phase==='ready'&&<div className="py-8 text-center"><p className="text-sm text-white/55">Ready when you are.</p><button onClick={startExercise} className="mt-5 rounded-xl bg-[#ff4d0a] px-6 py-3 font-bold text-black transition hover:bg-[#ff7038]">Start exercise <ArrowRight className="ml-2 inline" size={16}/></button></div>}
+    {phase==='countdown'&&<div role="status" aria-live="polite" className="py-7 text-center"><p className="text-xs font-semibold uppercase tracking-[.18em] text-white/45">Get set</p><p className="mt-2 text-6xl font-black tabular-nums text-[#ff7040]">{countdown}</p></div>}
+    {phase==='active'&&isTimed&&<div className="py-6 text-center"><p className="text-xs font-semibold uppercase tracking-[.18em] text-white/45">{exercise.type==='timed'?'Time remaining':'Time under tension'}</p><p role="timer" className="mt-3 text-6xl font-black tabular-nums tracking-tight text-white">{formatTime(timeValue)}</p><div className="mt-6 flex justify-center gap-3"><button onClick={()=>setPhase('paused')} className="rounded-xl border border-white/15 px-4 py-2.5 text-sm font-semibold text-white/70">Pause</button>{exercise.type==='timed_failure'&&<button onClick={finishSet} className="rounded-xl bg-[#ff4d0a] px-5 py-2.5 text-sm font-bold text-black">Finish</button>}</div></div>}
+    {phase==='paused'&&isTimed&&<div className="py-6 text-center"><p className="text-xs font-semibold uppercase tracking-[.18em] text-white/45">Timer paused</p><p className="mt-3 text-6xl font-black tabular-nums tracking-tight text-white">{formatTime(timeValue)}</p><button onClick={()=>setPhase('active')} className="mt-6 rounded-xl bg-[#ff4d0a] px-5 py-2.5 text-sm font-bold text-black">Resume timer</button></div>}
+    {phase==='active'&&!isTimed&&<div className="grid gap-6 py-4 sm:grid-cols-2"><div><p className="text-center text-xs font-semibold uppercase tracking-[.16em] text-white/45">Reps completed</p><div className="mt-3 flex items-center justify-center gap-5"><button aria-label="Decrease reps" onClick={()=>setReps(value=>adjust(value,-1))} className="flex size-11 items-center justify-center rounded-full border border-white/15 text-white/75 transition hover:border-[#ff7040] hover:text-white"><Minus size={18}/></button><output aria-live="polite" className="min-w-16 text-center text-4xl font-bold tabular-nums">{reps}</output><button aria-label="Increase reps" onClick={()=>setReps(value=>value+1)} className="flex size-11 items-center justify-center rounded-full border border-white/15 text-white/75 transition hover:border-[#ff7040] hover:text-white"><Plus size={18}/></button></div></div><div><p className="text-center text-xs font-semibold uppercase tracking-[.16em] text-white/45">Weight · kg</p><div className="mt-3 flex items-center justify-center gap-5"><button aria-label="Decrease weight by 2.5 kilograms" onClick={()=>setWeight(value=>adjust(value,-2.5))} className="flex size-11 items-center justify-center rounded-full border border-white/15 text-white/75 transition hover:border-[#ff7040] hover:text-white"><Minus size={18}/></button><output aria-live="polite" className="min-w-16 text-center text-4xl font-bold tabular-nums">{weight}</output><button aria-label="Increase weight by 2.5 kilograms" onClick={()=>setWeight(value=>value+2.5)} className="flex size-11 items-center justify-center rounded-full border border-white/15 text-white/75 transition hover:border-[#ff7040] hover:text-white"><Plus size={18}/></button></div></div></div>}
+    {phase==='active'&&!isTimed&&<button onClick={finishSet} className="mt-3 w-full rounded-xl bg-[#ff4d0a] px-5 py-3 font-bold text-black transition hover:bg-[#ff7038]">Finish set <ArrowRight className="ml-2 inline" size={16}/></button>}
+    {phase==='log'&&<div className="py-4"><p className="text-center text-sm text-white/60">{exercise.type==='timed_failure'?'Adjust your time before logging this set.':'Check your reps and weight before logging this set.'}</p>{exercise.type==='timed_failure'?<div className="mt-5 flex items-center justify-center gap-4"><button aria-label="Decrease duration by one second" onClick={()=>setElapsedSeconds(value=>adjust(value,-1))} className="flex size-10 items-center justify-center rounded-full border border-white/15"><Minus size={16}/></button><label className="text-center text-xs text-white/45">Seconds<input aria-label="Duration in seconds" type="number" min="0" value={elapsedSeconds} onChange={event=>setElapsedSeconds(Math.max(0,Number(event.target.value)||0))} className="mt-1 block w-24 rounded-lg border border-white/10 bg-black/20 p-2 text-center text-xl text-white"/></label><button aria-label="Increase duration by one second" onClick={()=>setElapsedSeconds(value=>value+1)} className="flex size-10 items-center justify-center rounded-full border border-white/15"><Plus size={16}/></button></div>:<div className="mt-5 flex flex-wrap justify-center gap-4 text-sm text-white/65"><span>{reps} reps</span><span>{weight} kg</span></div>}<button onClick={logSet} className="mt-6 w-full rounded-xl bg-[#ff4d0a] px-5 py-3 font-bold text-black">Log set <ArrowRight className="ml-2 inline" size={16}/></button></div>}
+    {phase==='rest'&&<div className="py-5 text-center"><p className="text-xs font-semibold uppercase tracking-[.18em] text-[#ff7040]">Set logged · take a breather</p><p role="timer" className="mt-3 text-5xl font-black tabular-nums">{formatTime(restSeconds)}</p><p className="mt-2 text-sm text-white/45">Your rest timer is running.</p><button onClick={continueSession} className="mt-6 rounded-xl bg-[#ff4d0a] px-5 py-3 font-bold text-black">{restSeconds>0?'Skip rest & continue':setNumber<exercise.sets?'Next set':'Next exercise'} <ArrowRight className="ml-2 inline" size={16}/></button></div>}
+   </div>
+   <div className="mt-5 flex items-center justify-between text-xs text-white/40"><span>{loggedSets} sets logged</span><span>{Math.round(((index+(setNumber-1)/exercise.sets)/workoutExercises.length)*100)}% complete</span></div>
+  </div>
+ </section>
 }
 
 export default function VytalApp() {
