@@ -51,6 +51,13 @@ function Brand({ dark = false }: { dark?: boolean }) {
   </span>
 }
 
+function BrandFooter() {
+  return <footer className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 border-t border-white/60 px-5 py-6 sm:px-8 sm:py-8">
+    <Brand dark />
+    <p className="text-right text-xs tracking-wide text-white/60 sm:text-sm">copyright @ 2026</p>
+  </footer>
+}
+
 function Landing({ onStart, onDemo }: { onStart: () => void; onDemo: () => void }) {
   const steps = [
     { number: '01', title: 'Start with you', description: 'Share your goals, experience, and what you have access to.', icon: UserRound, color: 'from-[#ffe1d6] to-[#ffbba4]', tilt: 'lg:-rotate-2' },
@@ -81,9 +88,11 @@ function Landing({ onStart, onDemo }: { onStart: () => void; onDemo: () => void 
       <div className="relative mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
         {steps.map(({ number, title, description, icon: Icon, color, tilt })=><article key={number} className={`group relative min-h-[250px] overflow-hidden rounded-[1.6rem] border border-white/40 bg-gradient-to-br ${color} p-6 text-[#24140f] shadow-[0_18px_55px_rgba(255,80,24,.16)] transition duration-500 hover:-translate-y-2 hover:rotate-0 hover:shadow-[0_24px_70px_rgba(255,80,24,.3)] ${tilt}`}><div aria-hidden="true" className="absolute -right-9 -top-12 size-40 rounded-full bg-white/45 blur-2xl transition duration-500 group-hover:scale-125"/><div className="relative flex items-start justify-between"><span className="text-xs font-bold tracking-[.18em] text-[#6d3828]/65">{number} / 04</span><span className="rounded-2xl border border-black/10 bg-white/40 p-3 shadow-sm backdrop-blur-sm"><Icon aria-hidden="true" size={23}/></span></div><div className="relative mt-10"><h3 className="text-xl font-bold tracking-tight">{title}</h3><p className="mt-2 max-w-[16rem] text-sm leading-relaxed text-[#3a2821]/75">{description}</p></div><div aria-hidden="true" className="absolute bottom-0 left-0 h-1 w-0 bg-[#ff4d0a] transition-all duration-500 group-hover:w-full"/></article>)}
       </div>
+      <p className="relative mt-12 text-center text-sm tracking-wide text-white/75">Trusted by <span className="font-bold text-amber-400">6,700</span> users</p>
       <div id="coach" className="relative mt-8 flex flex-col gap-5 overflow-hidden rounded-[1.8rem] border border-white/10 bg-gradient-to-br from-[#2a1a13] via-[#1a1716] to-[#151515] p-7 shadow-[0_20px_70px_rgba(0,0,0,.24)] sm:flex-row sm:items-center sm:justify-between sm:p-10"><div aria-hidden="true" className="absolute -right-16 -top-24 size-64 rounded-full bg-[#ff4d0a]/15 blur-3xl"/><div className="relative"><p className="flex items-center gap-2 text-sm font-semibold text-[#ff8058]"><Sparkles size={16}/> YOUR AI COACH</p><h3 className="mt-3 text-2xl font-bold sm:text-3xl">More than a plan generator.</h3><p className="mt-2 max-w-xl text-sm leading-relaxed text-white/65">Ask questions, explore exercise swaps, and shape a draft together. You decide what becomes your plan.</p></div><button onClick={onStart} className="relative shrink-0 rounded-xl bg-[#ff4d0a] px-6 py-3 text-sm font-bold text-black transition hover:bg-[#ff7038]">Get started <ArrowRight className="ml-2 inline" size={16}/></button></div>
-      <p className="relative mt-12 text-center text-xs text-white/45">VYTAL supports your fitness journey — it is not a substitute for medical advice.</p>
+      <p className="relative mt-8 text-center text-xs text-white/45">VYTAL supports your fitness journey — it is not a substitute for medical advice.</p>
     </section>
+    <BrandFooter />
   </main>
 }
 
@@ -94,7 +103,7 @@ function Onboarding({ survey, setSurvey, onBack, onDone }: { survey: Survey; set
   const canContinue = step === 'goal' ? !!survey.goal : step === 'experience' ? !!survey.fitness_level && !!survey.age && !!survey.weight_kg && !!survey.height_cm : step === 'equipment' ? survey.equipment.length > 0 && survey.workout_style.length > 0 : step === 'consent' ? survey.consent : true
   const next = () => index < steps.length - 1 ? setIndex(index + 1) : onDone()
   const option = (label: string, active: boolean, click: () => void) => <button key={label} type="button" onClick={click} aria-pressed={active} className={`rounded-xl border px-4 py-4 text-left text-sm font-medium transition sm:px-5 ${active ? 'border-[#ff4d0a] bg-[#ff4d0a]/10 text-white' : 'border-white/15 bg-white/[.03] text-white/80 hover:border-white/40'}`}>{label}{active && <Check className="float-right text-[#ff5b1c]" size={17}/>}</button>
-  return <main className="flex min-h-screen flex-col bg-[#111] px-5 pb-6 pt-5 text-white sm:px-10 sm:pt-8">
+  return <main className="flex min-h-screen flex-col bg-[#111] px-5 pt-5 text-white sm:px-10 sm:pt-8">
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
       <div className="flex items-center justify-between"><button onClick={index ? () => setIndex(index - 1) : onBack} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-4 py-2 text-sm hover:bg-white/5"><ArrowLeft size={16}/> Back</button><span className="text-sm text-white/60">Step {index + 1} of {steps.length}</span></div>
       <div className="mt-6 h-1.5 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-[#ff4d0a] transition-all" style={{ width: `${((index + 1) / steps.length) * 100}%` }}/></div>
@@ -108,6 +117,9 @@ function Onboarding({ survey, setSurvey, onBack, onDone }: { survey: Survey; set
         {step === 'consent' && <label className="flex cursor-pointer gap-4 rounded-2xl border border-white/15 bg-white/[.035] p-5"><input type="checkbox" checked={survey.consent} onChange={e=>setSurvey({...survey,consent:e.target.checked})} className="mt-1 size-5 accent-[#ff4d0a]"/><span><strong className="text-sm">I understand how VYTAL works.</strong><span className="mt-2 block text-sm leading-relaxed text-white/55">VYTAL provides fitness guidance, not medical care. I can review and choose whether to save AI-generated workout drafts. My assessment is used to personalize coaching.</span></span></label>}
       </div>
       <div className="mt-9 flex items-center justify-between border-t border-white/10 pt-5"><span className="text-xs text-white/40">You can update your goals later.</span><button disabled={!canContinue} onClick={next} className="inline-flex items-center gap-2 rounded-xl bg-[#ff4d0a] px-5 py-3 text-sm font-bold text-black disabled:cursor-not-allowed disabled:opacity-40">{index === steps.length - 1 ? 'Continue to account' : 'Continue'} <ArrowRight size={16}/></button></div>
+    </div>
+    <div className="mt-8 w-full max-w-3xl self-center">
+      <BrandFooter />
     </div>
   </main>
 }
