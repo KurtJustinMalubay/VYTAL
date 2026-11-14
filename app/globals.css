@@ -165,7 +165,7 @@
     @apply bg-background text-foreground;
     min-height: 100vh;
     background-color: #101010;
-    background-image: radial-gradient(ellipse at 12% 18%, rgba(150, 76, 27, .16), transparent 32%), radial-gradient(ellipse at 88% 58%, rgba(255, 77, 10, .08), transparent 34%), linear-gradient(180deg, #101010 0%, #17120f 48%, #101010 100%);
+    background-image: none;
     background-attachment: fixed;
     color: #f7f5f2;
     font-family: Arial, Helvetica, sans-serif;
