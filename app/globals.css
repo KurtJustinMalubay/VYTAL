@@ -47,6 +47,13 @@
 
 :root {
   color-scheme: light;
+  --vytal-orange: #ff4d0a;
+  --vytal-orange-light: #ff7040;
+  --vytal-page: #0f0f0f;
+  --vytal-card: #1e1e1e;
+  --vytal-selected: #4a1a08;
+  --vytal-radius: 0.75rem;
+  --vytal-font: Arial, Helvetica, sans-serif;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -177,5 +184,44 @@
   ::selection {
     background: #ff4d0a;
     color: #101010;
+  }
+}
+
+.vytal-loader {
+  position: relative;
+  display: grid;
+  width: 88px;
+  height: 88px;
+  place-items: center;
+  border: 3px solid rgb(255 77 10 / 18%);
+  border-top-color: #ff4d0a;
+  border-radius: 999px;
+  animation: vytal-spin 1.1s linear infinite;
+}
+
+.vytal-loader-check {
+  color: #ff7040;
+  font-size: 36px;
+  font-weight: 900;
+  animation: vytal-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes vytal-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes vytal-pulse {
+  50% { transform: scale(1.12); opacity: 0.72; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vytal-loader {
+    animation: none;
+  }
+  .vytal-loader-check {
+    animation: vytal-fade 1.5s ease-in-out infinite;
+  }
+  @keyframes vytal-fade {
+    50% { opacity: 0.55; }
   }
 }
