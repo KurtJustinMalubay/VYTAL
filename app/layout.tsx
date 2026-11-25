@@ -1,5 +1,9 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
+import '@fontsource/outfit/400.css'
+import '@fontsource/outfit/500.css'
+import '@fontsource/outfit/700.css'
+import '@fontsource/outfit/800.css'
 import './globals.css'
 
 export const metadata: Metadata = {

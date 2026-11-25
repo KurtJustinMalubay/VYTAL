@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 220" role="img" aria-labelledby="title">
+  <title id="title">Exercise position fallback</title>
+  <circle cx="90" cy="28" r="16" fill="#d0d3d5"/>
+  <path d="M72 48h36l10 72H62z" fill="#c1c5c7"/>
+  <path d="M62 68l-30 52M118 68l30 52" fill="none" stroke="#e05d43" stroke-width="10" stroke-linecap="round"/>
+  <path d="M62 118l-16 90M118 118l16 90" fill="none" stroke="#bfc3c5" stroke-width="16" stroke-linecap="round"/>
+</svg>
