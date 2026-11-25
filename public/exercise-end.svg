@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 220" role="img" aria-labelledby="title">
+  <title id="title">Exercise end position</title>
+  <defs>
+    <linearGradient id="skin" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#fff5ef"/>
+      <stop offset="1" stop-color="#afb4b7"/>
+    </linearGradient>
+  </defs>
+  <circle cx="90" cy="30" r="18" fill="url(#skin)" stroke="#777"/>
+  <path d="M72 48c13-7 23-7 36 0l10 62H62z" fill="url(#skin)" stroke="#777"/>
+  <path d="M62 72c-14 20-13 46-4 70l17-2 5-54zM118 72c14 20 13 46 4 70l-17-2-5-54z" fill="url(#skin)" stroke="#777"/>
+  <path d="M68 78l-22 25M112 78l22 25" fill="none" stroke="#e05d43" stroke-width="11" stroke-linecap="round"/>
+  <path d="M48 101l42 16M132 101l-42 16" fill="none" stroke="#f5eeee" stroke-width="9" stroke-linecap="round"/>
+  <path d="M62 108l18 58-24 42M118 108l-18 58 24 42" fill="url(#skin)" stroke="#777"/>
+</svg>

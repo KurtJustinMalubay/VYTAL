@@ -172,7 +172,9 @@
     @apply bg-background text-foreground;
     background: #101010;
     color: #f7f5f2;
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: 'Outfit', 'Avenir Next', Arial, Helvetica, sans-serif;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
   }
   button, a, input, textarea, select {
     -webkit-tap-highlight-color: transparent;
@@ -218,10 +220,82 @@
   .vytal-loader {
     animation: none;
   }
+
+  @theme {
+    --font-sans: 'Outfit', 'Avenir Next', Arial, Helvetica, sans-serif;
+  }
+
+  :root {
+    --vytal-glow-orange: rgb(194 79 24 / 58%);
+    --vytal-glow-red: rgb(112 25 20 / 70%);
+    --vytal-glow-amber: rgb(170 91 28 / 38%);
+    --vytal-glass-border: rgb(255 255 255 / 12%);
+    --vytal-muscle-neutral: #c8cbd0;
+    --vytal-muscle-primary: #dc5b45;
+    --vytal-muscle-secondary: #669bc7;
+  }
   .vytal-loader-check {
     animation: vytal-fade 1.5s ease-in-out infinite;
   }
   @keyframes vytal-fade {
     50% { opacity: 0.55; }
+  }
+}
+
+.vytal-dashboard {
+  background:
+    radial-gradient(ellipse 34rem 42rem at 4% 34%, rgb(202 89 25 / 64%), transparent 72%),
+    radial-gradient(ellipse 34rem 44rem at 96% 32%, rgb(126 27 20 / 76%), transparent 72%),
+    radial-gradient(ellipse 30rem 24rem at 8% 92%, rgb(171 93 26 / 46%), transparent 72%),
+    radial-gradient(ellipse 32rem 28rem at 92% 88%, rgb(126 45 22 / 48%), transparent 72%),
+    radial-gradient(ellipse 36rem 42rem at 50% 44%, rgb(42 17 20 / 18%), transparent 72%),
+    #100f10;
+  background-attachment: fixed;
+}
+
+.vytal-glass {
+  border: 1px solid var(--vytal-glass-border);
+  background:
+    linear-gradient(145deg, rgb(118 60 43 / 58%), rgb(65 35 31 / 72%) 58%, rgb(91 38 31 / 54%));
+  box-shadow: 0 20px 44px rgb(0 0 0 / 22%), inset 0 1px rgb(255 255 255 / 3%);
+  backdrop-filter: blur(18px) saturate(110%);
+  -webkit-backdrop-filter: blur(18px) saturate(110%);
+}
+
+.vytal-glass-brown {
+  background:
+    linear-gradient(145deg, rgb(128 65 43 / 62%), rgb(73 40 34 / 74%) 56%, rgb(100 47 32 / 58%));
+}
+
+.vytal-glass-red {
+  background:
+    linear-gradient(145deg, rgb(121 48 34 / 68%), rgb(69 29 27 / 78%) 58%, rgb(100 39 27 / 62%));
+}
+
+.body-visualizer {
+  isolation: isolate;
+}
+
+.body-visualizer-vignette {
+  z-index: -1;
+  border-radius: 999px;
+  background:
+    radial-gradient(ellipse at center, rgb(255 255 255 / 3%) 0 20%, transparent 52%),
+    radial-gradient(ellipse at center, transparent 38%, rgb(16 15 16 / 38%) 72%, rgb(16 15 16 / 82%) 100%);
+  filter: blur(2px);
+}
+
+.body-visualizer .rbh polygon {
+  stroke: rgb(24 24 24 / 35%);
+  stroke-width: .4;
+  transition: fill 500ms ease, opacity 500ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vytal-dashboard *,
+  .vytal-dashboard *::before,
+  .vytal-dashboard *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
   }
 }

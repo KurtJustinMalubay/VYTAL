@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 220" role="img" aria-labelledby="title">
+  <title id="title">Exercise start position</title>
+  <defs>
+    <linearGradient id="skin" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#f7eee9"/>
+      <stop offset="1" stop-color="#bfc3c6"/>
+    </linearGradient>
+  </defs>
+  <circle cx="90" cy="30" r="18" fill="url(#skin)" stroke="#777"/>
+  <path d="M74 48c12-8 24-8 36 0l8 62H66z" fill="url(#skin)" stroke="#777"/>
+  <path d="M66 72c-18 18-23 38-20 58l14 4 18-48zM114 72c18 18 23 38 20 58l-14 4-18-48z" fill="url(#skin)" stroke="#777"/>
+  <path d="M72 84l-30 43M108 84l30 43" fill="none" stroke="#e05d43" stroke-width="10" stroke-linecap="round"/>
+  <path d="M66 110l-46 18M114 110l46 18" fill="none" stroke="#f5eeee" stroke-width="9" stroke-linecap="round"/>
+  <path d="M66 108l14 58-20 42M114 108l-14 58 20 42" fill="url(#skin)" stroke="#777"/>
+</svg>
