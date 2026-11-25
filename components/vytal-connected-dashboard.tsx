@@ -36,6 +36,7 @@ import { AssessmentModal } from '@/components/vytal-profile-modal'
 import { ChatFormCard, type ChatForm } from '@/components/vytal-chat-form'
 import { ExerciseLibraryPanel, RoutinesPanel, SessionHistoryPanel } from '@/components/vytal-train-builder'
 import { TrainingCalendar } from '@/components/vytal-train-calendar'
+import { VytalBodyMap } from '@/components/vytal-body-map'
 
 type View = 'today' | 'train' | 'eat' | 'progress' | 'coach'
 type WorkoutContext = { record: WorkoutSessionRecord; plan: WorkoutPlan; day: WorkoutPlanDay }
@@ -89,9 +90,11 @@ export function ConnectedToday({
   const todaySummaryPath = `/nutrition/summary?date=${localDate()}`
   const [report, setReport] = useState<ProgressReport | null>(() => getCachedApi<ProgressReport>('/reports/generate', token)?.data ?? null)
   const [nutrition, setNutrition] = useState<NutritionSummary | null>(() => getCachedApi<NutritionSummary>(todaySummaryPath, token)?.data ?? null)
+  const [exercises, setExercises] = useState<Exercise[]>(() => getCachedApi<Exercise[]>('/exercises', token)?.data ?? [])
   const [loading, setLoading] = useState(() => !getCachedApi('/reports/generate', token) || !getCachedApi(todaySummaryPath, token))
   const [error, setError] = useState('')
   const [assessmentOpen, setAssessmentOpen] = useState(false)
+  const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null)
   const [todayLabel, setTodayLabel] = useState('Today')
   const [timeGreeting, setTimeGreeting] = useState('Welcome')
   const [weekDays, setWeekDays] = useState<{ label: string; dayNum: number; ymd: string; isToday: boolean }[]>([])
@@ -133,10 +136,12 @@ export function ConnectedToday({
     Promise.all([
       cachedApiRequest<ProgressReport>('/reports/generate', token),
       cachedApiRequest<NutritionSummary>(todaySummaryPath, token),
-    ]).then(([nextReport, nextNutrition]) => {
+      cachedApiRequest<Exercise[]>('/exercises', token).catch(() => []),
+    ]).then(([nextReport, nextNutrition, nextExercises]) => {
       if (!active) return
       setReport(nextReport)
       setNutrition(nextNutrition)
+      if (nextExercises.length > 0) setExercises(nextExercises)
       setError('')
     }).catch((requestError: unknown) => {
       if (active) setError(requestError instanceof Error ? requestError.message : 'Could not load dashboard data.')
@@ -145,6 +150,11 @@ export function ConnectedToday({
     })
     return () => { active = false }
   }, [token, todaySummaryPath])
+
+  const muscleGroupsById = useMemo(
+    () => new Map(exercises.map((ex) => [ex.id, ex.muscle_groups])),
+    [exercises],
+  )
 
   const plan = report?.active_plans[0]
   const day = plan?.days[0]
@@ -227,15 +237,60 @@ export function ConnectedToday({
         </div>
       )}
     </section>
-    <section className="mt-5 rounded-2xl border border-white/10 bg-[#191919] p-5 sm:p-6">
-      <div className="flex items-center justify-between">
-        <div><p className="text-sm text-white/45">YOUR PLAN</p><h2 className="mt-1 text-xl font-bold">{plan?.name ?? 'Ready when you are'}</h2></div>
-        <button onClick={() => setView('train')} className="text-xs font-semibold text-[#ff7040]">Training plans <ArrowRight className="ml-1 inline" size={13}/></button>
-      </div>
-      {day
-        ? <div className="mt-4 grid gap-2 sm:grid-cols-2">{(day.exercises ?? []).map((item, index) => <div key={`${item.exercise_id}-${index}`} className="rounded-xl bg-white/[.035] p-3"><p className="text-sm font-semibold">{item.name ?? 'Exercise'}</p><p className="text-xs text-white/40">{item.sets} sets{item.target_reps ? ` · ${item.target_reps} reps` : ''}</p><span className="sr-only">Exercise {index + 1}</span></div>)}</div>
-        : <p className="mt-4 text-sm text-white/50">Create or activate a plan to see your upcoming sessions here.</p>}
-    </section>
+    <div className="mt-5 grid gap-4 xl:grid-cols-[1.35fr_1fr]">
+      <section className="rounded-2xl border border-white/10 bg-[#191919] p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-2">
+          <div><p className="text-sm text-white/45">YOUR PLAN</p><h2 className="mt-1 text-xl font-bold">{plan?.name ?? 'Ready when you are'}</h2></div>
+          <div className="flex items-center gap-3">
+            {selectedExerciseId && (
+              <button type="button" onClick={() => setSelectedExerciseId(null)} className="rounded-lg border border-white/15 px-2.5 py-1 text-xs text-white/75 hover:border-[#ff7040] hover:text-white">Show all</button>
+            )}
+            <button onClick={() => setView('train')} className="text-xs font-semibold text-[#ff7040]">Training plans <ArrowRight className="ml-1 inline" size={13}/></button>
+          </div>
+        </div>
+        {day ? (
+          <>
+            <p className="mt-2 text-xs text-white/40">Tap an exercise to isolate its target muscles on the body map.</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {(day.exercises ?? []).map((item, index) => {
+                const itemKey = `${item.exercise_id || item.name || 'ex'}-${index}`
+                const isSelected = selectedExerciseId === itemKey
+                return (
+                  <button
+                    key={itemKey}
+                    type="button"
+                    onClick={() => setSelectedExerciseId(isSelected ? null : itemKey)}
+                    className={`rounded-xl border p-3 text-left transition ${
+                      isSelected
+                        ? 'border-[#ff4d0a] bg-[#ff4d0a]/15'
+                        : 'border-transparent bg-white/[.035] hover:border-white/15'
+                    }`}
+                  >
+                    <p className="text-sm font-semibold">{item.name ?? 'Exercise'}</p>
+                    <p className="text-xs text-white/40">{item.sets} {item.sets === 1 ? 'set' : 'sets'}{item.target_reps ? ` · ${item.target_reps} reps` : ''}</p>
+                    <span className="sr-only">Exercise {index + 1}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </>
+        ) : (
+          <p className="mt-4 text-sm text-white/50">Create or activate a plan to see your upcoming sessions here.</p>
+        )}
+      </section>
+      <section className="rounded-2xl border border-white/10 bg-[#191919] p-5 sm:p-6">
+        <VytalBodyMap
+          exercises={(day?.exercises ?? []).map((item, index) => ({
+            id: `${item.exercise_id || item.name || 'ex'}-${index}`,
+            name: item.name,
+            muscleGroups: muscleGroupsById.get(item.exercise_id),
+          }))}
+          selectedExerciseId={selectedExerciseId}
+          dayLabel={day?.label}
+          onClearSelection={() => setSelectedExerciseId(null)}
+        />
+      </section>
+    </div>
   </>
 }
 
@@ -430,12 +485,25 @@ export function ConnectedTrain({
         ? <section className="mt-5 rounded-2xl border border-white/10 bg-[#191919] p-6"><h2 className="text-lg font-semibold">No plans yet</h2><p className="mt-2 text-sm text-white/50">Create a draft plan or ask VYTAL Coach to draft one for you.</p><button onClick={onBuildAI} className="mt-4 rounded-xl bg-[#ff4d0a] px-4 py-2.5 text-sm font-bold text-black">Ask AI to build a plan</button></section>
         : plans.length > 0 && <div className="mt-5 space-y-4">{plans.map((plan) => <section key={plan.id} className="rounded-2xl border border-white/10 bg-[#191919] p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><p className="text-xs uppercase tracking-widest text-white/40">{plan.status} · {plan.code}</p><h2 className="mt-1 text-xl font-bold">{plan.name}</h2>{plan.description && <p className="mt-2 text-sm text-white/55">{plan.description}</p>}</div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                      plan.status === 'active'
+                        ? 'bg-emerald-500/15 text-emerald-300'
+                        : plan.status === 'draft'
+                          ? 'bg-[#ff4d0a]/15 text-[#ff8659]'
+                          : 'bg-white/10 text-white/50'
+                    }`}>{plan.status}</span>
+                    <span className="text-xs uppercase tracking-widest text-white/40">{plan.code}</span>
+                  </div>
+                  <h2 className="mt-1.5 text-xl font-bold">{plan.name}</h2>
+                  {plan.description && <p className="mt-2 text-sm text-white/55">{plan.description}</p>}
+                </div>
                 <div className="flex flex-wrap gap-2">
                   {plan.days.length > 0 && (
                     activeWorkout && plan.status === 'active'
                       ? <button onClick={onResume} className="inline-flex items-center gap-1.5 rounded-lg bg-[#ff4d0a] px-3 py-2 text-xs font-bold text-black"><Play size={13}/>Resume</button>
-                      : <button disabled={startingPlanCode === plan.code} onClick={() => void startPlan(plan)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#ff4d0a] px-3 py-2 text-xs font-bold text-black disabled:opacity-50"><Play size={13}/>{startingPlanCode === plan.code ? 'Starting…' : 'Start plan'}</button>
+                      : <button disabled={startingPlanCode === plan.code} onClick={() => void startPlan(plan)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#ff4d0a] px-3 py-2 text-xs font-bold text-black disabled:opacity-50"><Play size={13}/>{startingPlanCode === plan.code ? 'Starting…' : plan.status === 'active' ? 'Start plan' : 'Activate & start'}</button>
                   )}
                   {(plan.status === 'draft' || plan.status === 'archived') && <button onClick={() => void updatePlanStatus(plan, 'active')} className="rounded-lg border border-[#ff7040]/40 px-3 py-2 text-xs font-semibold text-[#ff7040]">Activate</button>}
                   {plan.status === 'active' && <button onClick={() => void updatePlanStatus(plan, 'archived')} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-white/65 hover:text-white">Archive</button>}
@@ -1758,8 +1826,8 @@ export function ConnectedWorkoutSession({
     </div>
     {error && <ErrorNotice message={error}/>}
     <div className="mt-6 flex flex-wrap gap-3">
-      <button disabled={busy} onClick={() => void endSession('abandoned')} className="rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold disabled:opacity-50"><X className="mr-1 inline" size={15}/>End</button>
-      <button disabled={busy} onClick={() => void endSession('completed')} className="rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-emerald-300 hover:border-emerald-400/50 disabled:opacity-50"><Check className="mr-1 inline" size={15}/>Finish</button>
+      <button disabled={busy} onClick={() => void endSession('abandoned')} className="rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-white/70 hover:text-white disabled:opacity-50"><X className="mr-1 inline" size={15}/>Quit</button>
+      <button disabled={busy} onClick={() => void endSession('completed')} className="rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-emerald-300 hover:border-emerald-400/50 disabled:opacity-50"><Check className="mr-1 inline" size={15}/>Finish early</button>
       <button disabled={busy} onClick={() => void logSet()} className="flex-1 rounded-xl bg-[#ff4d0a] px-4 py-3 text-sm font-bold text-black disabled:opacity-50">{busy ? 'Saving…' : completedSets + 1 < exercise.sets ? 'Log set' : index < exercises.length - 1 ? 'Log set & next' : 'Log set & finish'} <ArrowRight className="ml-1 inline" size={15}/></button>
     </div>
     <div className="mt-5 h-1 overflow-hidden rounded bg-white/10"><div className="h-full rounded bg-[#ff4d0a] transition-all" style={{ width: `${Math.min(100, (record.sets.length / totalTargetSets) * 100)}%` }}/></div>

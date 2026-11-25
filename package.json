@@ -16,6 +16,7 @@
     "lucide-react": "^1.16.0",
     "next": "16.4.3",
     "react": "^19",
+    "react-body-highlighter": "2.0.5",
     "react-dom": "^19",
     "shadcn": "^4.11.0",
     "tailwind-merge": "^3.3.1",

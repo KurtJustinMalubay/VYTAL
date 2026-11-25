@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VYTAL Backend Tester</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>VYTAL Backend Tester</h1>
+      <p class="muted">Minimal UI for manual API, Supabase/Postgres, and AI smoke testing.</p>
+    </div>
+    <div class="status-box">
+      <div><strong>Health:</strong> <span id="health-status">unknown</span></div>
+      <div><strong>Auth:</strong> <span id="auth-status">logged out</span></div>
+      <div><strong>User:</strong> <span id="user-info">-</span></div>
+    </div>
+  </header>
+
+  <section class="panel" id="connection-panel">
+    <h2>Connection & Auth</h2>
+    <div class="grid-2">
+      <div>
+        <label>API Base URL <input id="base-url" type="text" placeholder="same-origin" /></label>
+        <div class="row">
+          <button id="save-base-url">Save Base URL</button>
+          <button id="check-health">Check /health</button>
+        </div>
+      </div>
+      <div>
+        <label>Access Token (stored) <input id="token-display" type="text" readonly /></label>
+        <div class="row">
+          <button id="btn-me">GET /auth/me</button>
+          <button id="btn-logout" class="secondary">Logout</button>
+        </div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <form id="register-form" class="card">
+        <h3>Register</h3>
+        <label>Email <input name="email" type="email" required /></label>
+        <label>Name <input name="name" type="text" required /></label>
+        <label>Password <input name="password" type="password" minlength="8" required /></label>
+        <button type="submit">POST /auth/register</button>
+      </form>
+      <form id="login-form" class="card">
+        <h3>Login</h3>
+        <label>Email <input name="email" type="email" required /></label>
+        <label>Password <input name="password" type="password" required /></label>
+        <button type="submit">POST /auth/login</button>
+      </form>
+    </div>
+    <div id="global-error" class="error-box hidden"></div>
+  </section>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="assessments" class="active">Assessments</button>
+    <button data-tab="exercises">Exercises</button>
+    <button data-tab="routines">Routines</button>
+    <button data-tab="plans">Workout Plans</button>
+    <button data-tab="sessions">Sessions</button>
+    <button data-tab="nutrition">Nutrition</button>
+    <button data-tab="measurements">Measurements</button>
+    <button data-tab="goals">Goals</button>
+    <button data-tab="chat">Chat</button>
+    <button data-tab="report">Report</button>
+  </nav>
+
+  <main>
+    <section class="tab-panel active" id="tab-assessments">
+      <h2>Assessments</h2>
+      <p class="muted small">Manual mode: submits directly to database. For guided onboarding, use Chat.</p>
+      <div class="grid-2">
+        <form id="assessment-form" class="card">
+          <h3>Create Assessment</h3>
+          <div class="grid-2 compact">
+            <label>Age <input name="age" type="number" min="13" max="100" value="25" required /></label>
+            <label>Days/week <input name="days_per_week" type="number" min="1" max="7" value="3" required /></label>
+            <label>Weight (kg) <input name="weight_kg" type="number" step="0.1" min="1" value="70" required /></label>
+            <label>Height (cm) <input name="height_cm" type="number" step="0.1" min="1" value="175" required /></label>
+          </div>
+          <label>Fitness level
+            <select name="fitness_level">
+              <option>beginner</option><option>intermediate</option><option>advanced</option>
+            </select>
+          </label>
+          <fieldset><legend>Equipment</legend><div id="assessment-equipment" class="checks"></div></fieldset>
+          <fieldset><legend>Workout style</legend><div id="assessment-style" class="checks"></div></fieldset>
+          <label>Injuries <textarea name="injuries" rows="2" placeholder="nullable"></textarea></label>
+          <fieldset><legend>Safety screening</legend>
+            <label>Any safety red flags?
+              <select name="safety_has_red_flags" required>
+                <option value="no">No</option>
+                <option value="yes">Yes</option>
+              </select>
+            </label>
+            <div class="muted small">Red flags: provider told you to avoid exercise; chest pain; dizziness/fainting; unexplained shortness of breath; worsening joint/bone pain during activity.</div>
+            <label class="check"><input type="checkbox" name="safety_acknowledged" required /> I understand VYTAL provides fitness coaching, not medical diagnosis or treatment. *</label>
+            <label>Safety notes (optional) <textarea name="safety_notes" rows="2" placeholder="Optional details"></textarea></label>
+          </fieldset>
+          <button type="submit">POST /assessments</button>
+        </form>
+        <div class="card">
+          <h3>View</h3>
+          <div class="row">
+            <button id="assessment-latest">GET /assessments/latest</button>
+            <button id="assessment-list">GET /assessments</button>
+          </div>
+          <label>Page <input id="assessment-page" type="number" value="1" min="1" style="width:80px" /></label>
+          <label>Page size <input id="assessment-page-size" type="number" value="20" min="1" max="100" style="width:80px" /></label>
+          <pre id="assessment-output" class="output"></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-exercises">
+      <h2>Exercises</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Search / List</h3>
+          <div class="grid-2 compact">
+            <label>q <input id="ex-q" type="text" /></label>
+            <label>muscle_group <input id="ex-muscle" type="text" placeholder="canonical or alias (e.g. abs/core)" /></label>
+            <label>equipment <input id="ex-equip" type="text" placeholder="e.g. dumbbells" /></label>
+            <label>exercise_type
+              <select id="ex-type"><option value="">(any)</option><option>reps</option><option>timed</option><option>rep_failure</option><option>timed_failure</option></select>
+            </label>
+          </div>
+          <button id="ex-search">GET /exercises</button>
+          <p class="muted small">Results are scoped (official visible to all; personal only to owner), include <span class="mono">library_scope</span>/<span class="mono">is_official</span>, and rank official before personal.</p>
+
+          <h3>Create Personal Exercise</h3>
+          <label>Name <input id="ex-create-name" type="text" /></label>
+          <label>Muscle groups (comma, canonical) <input id="ex-create-muscles" type="text" placeholder="chest,triceps (aliases like abs -> core)" /></label>
+          <label>Equipment required (comma) <input id="ex-create-equip" type="text" placeholder="dumbbells,none" /></label>
+          <label>Exercise type <select id="ex-create-type"><option>reps</option><option>timed</option><option>rep_failure</option><option>timed_failure</option></select></label>
+          <label>Notes <input id="ex-create-notes" type="text" /></label>
+          <button id="ex-create">POST /exercises</button>
+
+          <h3>Update / Delete Personal Exercise</h3>
+          <label>exercise_id <input id="ex-manage-id" type="text" class="mono" placeholder="personal exercise UUID" /></label>
+          <label>Name <input id="ex-update-name" type="text" placeholder="leave blank to keep" /></label>
+          <label>Muscle groups (comma) <input id="ex-update-muscles" type="text" placeholder="leave blank to keep" /></label>
+          <label>Equipment required (comma) <input id="ex-update-equip" type="text" placeholder="leave blank to keep" /></label>
+          <label>Exercise type <select id="ex-update-type"><option value="">(keep)</option><option>reps</option><option>timed</option><option>rep_failure</option><option>timed_failure</option></select></label>
+          <label>Notes <input id="ex-update-notes" type="text" placeholder="set notes (blank clears if provided via explicit clear not supported in UI)" /></label>
+          <div class="row wrap">
+            <button id="ex-update">PATCH /exercises/{id}</button>
+            <button id="ex-delete" class="danger">DELETE /exercises/{id}</button>
+          </div>
+          <p class="muted small">Owner can update personal exercises even if referenced. Delete is blocked if referenced by routines/set logs. Official exercises are immutable via user APIs.</p>
+        </div>
+        <div class="card">
+          <h3>Results (click to use ID)</h3>
+          <div id="ex-results" class="results-list"></div>
+          <h3>Raw Output</h3>
+          <pre id="ex-output" class="output"></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-routines">
+      <h2>Routines</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Routine CRUD</h3>
+          <div class="row wrap">
+            <button id="routine-list">GET /routines</button>
+          </div>
+          <label>Name <input id="routine-name" type="text" placeholder="Push Day" /></label>
+          <button id="routine-create">POST /routines</button>
+          <label>Routine ID <input id="routine-id" type="text" class="mono" /></label>
+          <div class="row wrap">
+            <button id="routine-get">GET /routines/{id}</button>
+            <button id="routine-patch">PATCH /routines/{id}</button>
+            <button id="routine-delete" class="danger">DELETE /routines/{id}</button>
+          </div>
+          <h3>Manage Exercises</h3>
+          <label>Exercise ID <input id="routine-ex-id" type="text" class="mono" /></label>
+          <div class="grid-2 compact">
+            <label>sets <input id="routine-sets" type="number" value="3" /></label>
+            <label>target_reps <input id="routine-reps" type="number" placeholder="null" /></label>
+            <label>target_duration_seconds <input id="routine-dur" type="number" placeholder="null" /></label>
+            <label>rest_time_seconds <input id="routine-rest" type="number" value="60" /></label>
+            <label>order <input id="routine-order" type="number" placeholder="optional" /></label>
+          </div>
+          <div class="row wrap">
+            <button id="routine-add-ex">POST add exercise</button>
+            <button id="routine-update-ex">PATCH update exercise</button>
+            <button id="routine-remove-ex" class="danger">DELETE remove exercise</button>
+          </div>
+          <label>Reorder (JSON array of exercise IDs) <textarea id="routine-reorder-json" rows="2" placeholder='["uuid1","uuid2"]'></textarea></label>
+          <button id="routine-reorder">POST reorder</button>
+        </div>
+        <div class="card">
+          <h3>Output</h3>
+          <pre id="routine-output" class="output"></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-plans">
+      <h2>Workout Plans</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>List / Create</h3>
+          <div class="row wrap">
+            <select id="plan-status-filter"><option value="">(all)</option><option>draft</option><option>active</option><option>archived</option></select>
+            <button id="plan-list">GET /workout-plans</button>
+            <button id="plan-codes">GET /codes</button>
+          </div>
+          <label>Name <input id="plan-name" type="text" /></label>
+          <label>Description <input id="plan-desc" type="text" /></label>
+          <button id="plan-create">POST /workout-plans</button>
+          <h3>Get / Patch / Delete / Clone</h3>
+          <label>Plan code <input id="plan-code" type="text" class="mono" placeholder="fire_eagle" /></label>
+          <div class="row wrap">
+            <button id="plan-get">GET /{code}</button>
+            <button id="plan-clone">POST /{code}/clone</button>
+            <button id="plan-activate" class="secondary">Activate draft</button>
+            <button id="plan-delete" class="danger">DELETE /{code}</button>
+          </div>
+          <label>Patch JSON <textarea id="plan-patch-json" rows="3" placeholder='{"name":"..","description":"..","status":"active"}'></textarea></label>
+          <button id="plan-patch">PATCH /{code}</button>
+          <h3>Days</h3>
+          <div class="grid-2 compact">
+            <label>day_number <input id="plan-day-num" type="number" min="1" max="14" value="1" /></label>
+            <label>label <input id="plan-day-label" type="text" value="Day 1" /></label>
+            <label class="span-2">routine_id <input id="plan-day-routine" type="text" class="mono" /></label>
+          </div>
+          <div class="row wrap">
+            <button id="plan-add-day">POST add day</button>
+            <button id="plan-patch-day">PATCH day</button>
+            <button id="plan-remove-day" class="danger">DELETE day</button>
+          </div>
+          <h3>Compare plans (deep-copy check)</h3>
+          <label>Original code <input id="compare-a" type="text" class="mono" /></label>
+          <label>Clone code <input id="compare-b" type="text" class="mono" /></label>
+          <button id="plan-compare">Fetch & compare</button>
+        </div>
+        <div class="card">
+          <h3>Plans</h3>
+          <div id="plan-results" class="results-list plan-results"></div>
+          <h3>Raw Output</h3>
+          <pre id="plan-output" class="output"></pre>
+          <h3>Compare</h3>
+          <div id="plan-compare-output" class="compare"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-sessions">
+      <h2>Sessions</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Start / Active / History</h3>
+          <label>plan_id <input id="session-plan-id" type="text" class="mono" /></label>
+          <label>routine_id <input id="session-routine-id" type="text" class="mono" /></label>
+          <button id="session-start">POST /sessions (auto-abandons active)</button>
+          <div class="row wrap">
+            <button id="session-active">GET /sessions/active</button>
+            <button id="session-list">GET /sessions</button>
+          </div>
+          <label>session_id <input id="session-id" type="text" class="mono" /></label>
+          <button id="session-get">GET /sessions/{id}</button>
+          <h3>Log Set</h3>
+          <p class="muted small">Hints: reps/rep_failure -> actual_reps(+weight); timed -> actual_duration_seconds; timed_failure -> stopwatch duration adjustable.</p>
+          <label>exercise_id <input id="set-ex-id" type="text" class="mono" /></label>
+          <div class="grid-2 compact">
+            <label>set_number <input id="set-number" type="number" value="1" /></label>
+            <label>actual_reps <input id="set-reps" type="number" placeholder="null" /></label>
+            <label>actual_duration_seconds <input id="set-dur" type="number" placeholder="null" /></label>
+            <label>actual_weight <input id="set-weight" type="number" step="0.1" placeholder="null" /></label>
+          </div>
+          <button id="session-log-set">POST /sessions/{id}/sets</button>
+          <div class="row wrap">
+            <button id="session-complete" class="secondary">PATCH complete</button>
+            <button id="session-abandon" class="danger">PATCH abandon</button>
+          </div>
+        </div>
+        <div class="card"><h3>Output</h3><pre id="session-output" class="output"></pre></div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-nutrition">
+      <h2>Nutrition</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>List / Summary</h3>
+          <div class="grid-2 compact">
+            <label>start_date <input id="nut-start" type="date" /></label>
+            <label>end_date <input id="nut-end" type="date" /></label>
+            <label>summary date <input id="nut-summary-date" type="date" /></label>
+          </div>
+          <div class="row wrap"><button id="nut-list">GET /nutrition</button><button id="nut-summary">GET /nutrition/summary</button></div>
+          <h3>Create / Patch / Delete</h3>
+          <label>meal_name <input id="nut-name" type="text" /></label>
+          <label>meal_type <select id="nut-type"><option>breakfast</option><option>lunch</option><option>dinner</option><option>snack</option></select></label>
+          <div class="grid-2 compact">
+            <label>calories <input id="nut-cal" type="number" step="0.1" value="0" /></label>
+            <label>protein_g <input id="nut-p" type="number" step="0.1" value="0" /></label>
+            <label>carbs_g <input id="nut-c" type="number" step="0.1" value="0" /></label>
+            <label>fats_g <input id="nut-f" type="number" step="0.1" value="0" /></label>
+          </div>
+          <label><input id="nut-est" type="checkbox" /> is_estimated</label>
+          <label>timestamp (ISO, optional) <input id="nut-ts" type="text" placeholder="2026-11-13T12:00:00Z" /></label>
+          <label>notes <input id="nut-notes" type="text" /></label>
+          <button id="nut-create">POST /nutrition</button>
+          <label>meal_id <input id="nut-id" type="text" class="mono" /></label>
+          <label>Patch JSON <textarea id="nut-patch-json" rows="3" placeholder='{"calories":500}'></textarea></label>
+          <div class="row wrap"><button id="nut-patch">PATCH /nutrition/{id}</button><button id="nut-delete" class="danger">DELETE /nutrition/{id}</button></div>
+        </div>
+        <div class="card"><h3>Output</h3><pre id="nut-output" class="output"></pre></div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-measurements">
+      <h2>Measurements</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>List / Create / Delete</h3>
+          <div class="grid-2 compact">
+            <label>metric <select id="meas-metric-filter"><option value="">(any)</option><option>weight</option><option>waist</option><option>chest</option><option>arms</option><option>body_fat</option><option>legs</option><option>calves</option><option>forearms</option></select></label>
+            <label>start_date <input id="meas-start" type="date" /></label>
+            <label>end_date <input id="meas-end" type="date" /></label>
+          </div>
+          <button id="meas-list">GET /measurements</button>
+          <hr/>
+          <p class="muted small">Units are strict per metric (v3): weight→kg, body_fat→%, linear metrics→cm.</p>
+          <label>metric <select id="meas-metric"><option>weight</option><option>waist</option><option>chest</option><option>arms</option><option>body_fat</option><option>legs</option><option>calves</option><option>forearms</option></select></label>
+          <label>value <input id="meas-value" type="number" step="0.1" /></label>
+          <label>unit <input id="meas-unit" type="text" value="kg" /></label>
+          <label>logged_at (ISO, optional) <input id="meas-ts" type="text" /></label>
+          <button id="meas-create">POST /measurements</button>
+          <label>measurement_id <input id="meas-id" type="text" class="mono" /></label>
+          <button id="meas-delete" class="danger">DELETE /measurements/{id}</button>
+        </div>
+        <div class="card"><h3>Output</h3><pre id="meas-output" class="output"></pre></div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-goals">
+      <h2>Goals</h2>
+      <p class="muted small">Manual mode: submits directly to database. For guided onboarding, use Chat.</p>
+      <div class="grid-2">
+        <div class="card">
+          <h3>List / Create</h3>
+          <div class="row wrap">
+            <select id="goal-status-filter"><option value="">(all)</option><option>active</option><option>achieved</option><option>abandoned</option></select>
+            <button id="goal-list">GET /goals</button>
+          </div>
+          <p class="muted small" id="goal-hints">v3 strict payloads by goal type: weight (target kg), strength (exercise_name+target_reps), consistency (target_workouts_per_week), body_measure (body_part + target in metric unit), nutrition (target calories + protein_target_g). Irrelevant fields are rejected.</p>
+          <label>goal_type <select id="goal-type"><option>weight</option><option>strength</option><option>consistency</option><option>body_measure</option><option>nutrition</option></select></label>
+          <label>target_value <input id="goal-target" type="number" step="0.1" /></label>
+          <label>deadline (YYYY-MM-DD) <input id="goal-deadline" type="date" /></label>
+          <div class="grid-2 compact">
+            <label>exercise_name <input id="goal-ex-name" type="text" /></label>
+            <label>target_reps <input id="goal-reps" type="number" /></label>
+            <label>body_part
+              <select id="goal-body-part">
+                <option value="">(none)</option>
+                <option>waist</option><option>chest</option><option>arms</option><option>body_fat</option><option>legs</option><option>calves</option><option>forearms</option>
+              </select>
+            </label>
+            <label>target_workouts_per_week <input id="goal-per-week" type="number" /></label>
+            <label>protein_target_g <input id="goal-protein" type="number" step="0.1" /></label>
+          </div>
+          <label>notes <input id="goal-notes" type="text" /></label>
+          <button id="goal-create">POST /goals</button>
+          <h3>Patch / Delete</h3>
+          <label>goal_id <input id="goal-id" type="text" class="mono" /></label>
+          <label>Patch JSON <textarea id="goal-patch-json" rows="3" placeholder='{"status":"achieved","target_value":65,"deadline":"2027-03-01","notes":"..."}'></textarea></label>
+          <div class="row wrap"><button id="goal-patch">PATCH /goals/{id}</button><button id="goal-delete" class="danger">DELETE /goals/{id}</button></div>
+        </div>
+        <div class="card"><h3>Output</h3><pre id="goal-output" class="output"></pre></div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-chat">
+      <h2>Chat (SSE)</h2>
+      <div class="grid-2 chat-layout">
+        <div class="card">
+          <h3>Composer</h3>
+          <p class="muted small">Chat mode is guided (AI form cards, submit back to AI before DB persistence). Manual Assessment/Goal tabs remain available and submit directly to DB via REST.</p>
+          <div class="row wrap">
+            <button class="secondary chat-starter" data-msg="Start my onboarding assessment">Start assessment</button>
+            <button class="secondary chat-starter" data-msg="Help me set a simple first goal">Set first goal</button>
+            <button class="secondary chat-starter" data-msg="Create a workout plan for me">Create workout plan</button>
+            <button class="secondary chat-starter" data-msg="I need a reassessment check-in">Reassessment check-in</button>
+          </div>
+          <div id="chat-onboarding-hint" class="hint-banner hidden"></div>
+          <div class="row wrap">
+            <button id="chat-load-codes">Load /workout-plans/codes</button>
+            <select id="chat-code-select"><option value="">Insert @code…</option></select>
+            <button id="chat-insert-code" class="secondary">Insert</button>
+          </div>
+          <textarea id="chat-message" rows="5" placeholder="Type message. Use @code to mention a plan."></textarea>
+          <div class="row wrap">
+            <button id="chat-send">POST /chat (stream)</button>
+            <span id="chat-stream-status" class="muted"></span>
+          </div>
+          <h3>History</h3>
+          <div class="row wrap">
+            <button id="chat-history-load">GET /chat/history</button>
+            <button id="chat-history-more" class="secondary">Load more</button>
+            <button id="chat-history-clear" class="danger">DELETE /chat/history</button>
+          </div>
+          <div id="chat-history-meta" class="muted small"></div>
+          <pre id="chat-debug" class="output small"></pre>
+        </div>
+        <div class="card">
+          <h3>Transcript</h3>
+          <div id="chat-transcript" class="transcript"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-report">
+      <h2>Report</h2>
+      <div class="card">
+        <button id="report-generate">GET /reports/generate</button>
+        <div id="report-sections" class="report-sections"></div>
+        <h3>Raw JSON</h3>
+        <pre id="report-output" class="output"></pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="./api.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
