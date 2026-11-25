@@ -11,23 +11,26 @@ function Brand() {
   return <span className="inline-flex items-center gap-2 text-[1.15rem] font-black tracking-[-.05em]"><span className="text-[#ff4d0a] text-2xl leading-none">✓</span>VYTAL</span>
 }
 
-export function submitAssessment(answers: Answers) {
-  // TODO: Replace this stub with the future AI assessment API call.
-  console.info('VYTAL assessment submitted', answers)
-}
-
-export function onAssessmentReady() {
-  // TODO: Plug the AI-generated follow-up-questions screen in here.
-  console.info('VYTAL placeholder assessment ready')
-}
-
-function LoadingAssessment({ answers }: { answers: Answers }) {
+function LoadingAssessment({
+  answers,
+  units,
+  onReady,
+}: {
+  answers: Answers
+  units: Record<string, string>
+  onReady: (answers: Answers, units: Record<string, string>) => void
+}) {
   useEffect(() => {
-    submitAssessment(answers)
-    // Placeholder timer for the AI follow-up-question flow.
-    const timer = window.setTimeout(onAssessmentReady, 3000)
+    const timer = window.setTimeout(() => {
+      try {
+        sessionStorage.removeItem(STORAGE_KEY)
+      } catch {
+        // Continue to account creation if browser storage is unavailable.
+      }
+      onReady(answers, units)
+    }, 900)
     return () => window.clearTimeout(timer)
-  }, [answers])
+  }, [answers, onReady, units])
 
   return <main className="flex min-h-screen flex-col bg-[#0f0f0f] px-5 py-6 text-white" aria-live="polite">
     <header className="mx-auto flex w-full max-w-5xl items-center justify-between">
@@ -50,7 +53,13 @@ function LoadingAssessment({ answers }: { answers: Answers }) {
   </main>
 }
 
-export default function OnboardingQuestionnaire({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
+export default function OnboardingQuestionnaire({
+  onBack,
+  onDone,
+}: {
+  onBack: () => void
+  onDone: (answers: Answers, units: Record<string, string>) => void
+}) {
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState<Answers>({})
   const [units, setUnits] = useState<Record<string, string>>({})
@@ -79,7 +88,7 @@ export default function OnboardingQuestionnaire({ onBack, onDone }: { onBack: ()
 
   const setAnswer = (value: unknown) => setAnswers((current) => ({ ...current, [question.id]: value }))
 
-  if (loading) return <LoadingAssessment answers={answers} />
+  if (loading) return <LoadingAssessment answers={answers} units={units} onReady={onDone} />
   if (!question) return null
 
   const continueAnswer = () => {
