@@ -1196,6 +1196,17 @@ export function ConnectedProgress({ token }: { token: string }) {
   </>
 }
 
+const COACH_SLASH_COMMANDS = [
+  { cmd: '/plan', label: 'Create or update a workout plan', prompt: 'Create a workout plan for me', planPrompt: 'Update this plan based on my current goals' },
+  { cmd: '/revise', label: 'Revise a mentioned @plan', prompt: 'Revise my workout plan: ', planPrompt: 'Revise this plan: ' },
+  { cmd: '/explain', label: 'Explain structure & progression', prompt: 'Explain my workout plan structure and progression', planPrompt: 'Explain the structure and progression of this plan' },
+  { cmd: '/swap', label: 'Swap exercises in a plan', prompt: 'Suggest exercise alternatives for my plan', planPrompt: 'Suggest exercise alternatives for this plan' },
+  { cmd: '/assessment', label: 'Start onboarding assessment', prompt: 'Start my onboarding assessment' },
+  { cmd: '/reassess', label: 'Start reassessment check-in', prompt: 'I need a reassessment check-in' },
+  { cmd: '/goal', label: 'Set a fitness goal', prompt: 'Help me set a simple first goal' },
+  { cmd: '/progress', label: 'Review recent progress', prompt: 'How am I progressing with my workouts and goals?' },
+] as const
+
 export function ConnectedCoach({
   token,
   initialPrompt,
@@ -1207,9 +1218,18 @@ export function ConnectedCoach({
   onPromptUsed: () => void
   onPlansChanged: () => void
 }) {
-  const [messages, setMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: 'Hey! Tell me what you would like to work on. I can help shape a draft workout plan, suggest exercise alternatives, or review your progress.' }])
+  const DEFAULT_GREETING: ChatMessage = {
+    role: 'assistant',
+    content: 'Hey! Tell me what you would like to work on. Type @ to mention a plan or / for quick coach commands.',
+  }
+  const cacheStorageKey = `vytal_coach_cache_${token.slice(-12)}`
+
+  const [messages, setMessages] = useState<ChatMessage[]>([DEFAULT_GREETING])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [clearing, setClearing] = useState(false)
+  const [confirmClear, setConfirmClear] = useState(false)
+  const [loadingHistory, setLoadingHistory] = useState(true)
   const [error, setError] = useState('')
   const [planCodes, setPlanCodes] = useState<WorkoutPlanCode[]>([])
   const [historyPage, setHistoryPage] = useState(1)
@@ -1217,7 +1237,26 @@ export function ConnectedCoach({
   const [inspectedPlan, setInspectedPlan] = useState<WorkoutPlan | null>(null)
   const [coachHints, setCoachHints] = useState<{ label: string; prompt: string; text: string }[]>([])
   const [historyLoaded, setHistoryLoaded] = useState(false)
+  const [acIndex, setAcIndex] = useState(0)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
+
+  const saveChatCache = (nextMessages: ChatMessage[], page = historyPage, hasNext = historyHasNext) => {
+    try {
+      const trimmed = nextMessages.slice(-60)
+      window.localStorage.setItem(cacheStorageKey, JSON.stringify({ messages: trimmed, page, hasNext }))
+    } catch {
+      // Ignore storage quota/availability errors
+    }
+  }
+
+  const clearChatCache = () => {
+    try {
+      window.localStorage.removeItem(cacheStorageKey)
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   useEffect(() => {
     if (initialPrompt) {
@@ -1282,13 +1321,31 @@ export function ConnectedCoach({
 
   useEffect(() => {
     let active = true
+    let hydratedFromCache = false
+    try {
+      const raw = window.localStorage.getItem(cacheStorageKey)
+      if (raw) {
+        const parsed = JSON.parse(raw) as { messages?: ChatMessage[]; page?: number; hasNext?: boolean }
+        if (Array.isArray(parsed.messages) && parsed.messages.length > 0) {
+          setMessages(parsed.messages)
+          setHistoryPage(parsed.page ?? 1)
+          setHistoryHasNext(Boolean(parsed.hasNext))
+          setHistoryLoaded(true)
+          hydratedFromCache = true
+        }
+      }
+    } catch {
+      // Ignore malformed local cache
+    }
     const cachedHistory = getCachedApi<PaginatedResponse<HistoryApiRow>>('/chat/history?page=1&page_size=20', token)
     if (cachedHistory && cachedHistory.data.data.length > 0) {
       setMessages(mapHistoryRows(cachedHistory.data.data))
       setHistoryPage(cachedHistory.data.pagination.page)
       setHistoryHasNext(cachedHistory.data.pagination.has_next)
       setHistoryLoaded(true)
+      hydratedFromCache = true
     }
+    if (hydratedFromCache) setLoadingHistory(false)
     refreshHintsAndCodes()
     cachedApiRequest<PaginatedResponse<HistoryApiRow>>('/chat/history?page=1&page_size=20', token)
       .then((response) => {
@@ -1296,12 +1353,17 @@ export function ConnectedCoach({
         setHistoryPage(response.pagination.page)
         setHistoryHasNext(response.pagination.has_next)
         if (response.data.length > 0) {
-          setMessages(mapHistoryRows(response.data))
+          const mapped = mapHistoryRows(response.data)
+          setMessages(mapped)
+          saveChatCache(mapped, response.pagination.page, response.pagination.has_next)
         }
         setHistoryLoaded(true)
       })
       .catch((requestError: unknown) => {
         if (active) setError(requestError instanceof Error ? requestError.message : 'Could not load chat history.')
+      })
+      .finally(() => {
+        if (active) setLoadingHistory(false)
       })
     return () => { active = false }
   }, [token])
@@ -1312,14 +1374,18 @@ export function ConnectedCoach({
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [historyLoaded])
+  }, [historyLoaded, messages.length])
 
   const loadOlderHistory = async () => {
     if (!historyHasNext || busy) return
     try {
       const nextPage = historyPage + 1
       const response = await apiRequest<PaginatedResponse<HistoryApiRow>>(`/chat/history?page=${nextPage}&page_size=20`, token)
-      setMessages((current) => [...mapHistoryRows(response.data), ...current])
+      setMessages((current) => {
+        const next = [...mapHistoryRows(response.data), ...current]
+        saveChatCache(next, response.pagination.page, response.pagination.has_next)
+        return next
+      })
       setHistoryPage(response.pagination.page)
       setHistoryHasNext(response.pagination.has_next)
     } catch (requestError) {
@@ -1328,15 +1394,23 @@ export function ConnectedCoach({
   }
 
   const clearHistory = async () => {
+    if (busy || clearing) return
+    setClearing(true)
     try {
       await apiRequest('/chat/history', token, { method: 'DELETE' })
-      setMessages([{ role: 'assistant', content: 'Chat history cleared. What would you like to work on today?' }])
+      clearChatCache()
+      invalidateApiCache(['/chat'])
+      const resetMessages: ChatMessage[] = [{ role: 'assistant', content: 'Chat cleared. What would you like to work on today?' }]
+      setMessages(resetMessages)
       setHistoryPage(1)
       setHistoryHasNext(false)
       setInspectedPlan(null)
+      setConfirmClear(false)
       setError('')
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Could not clear chat history.')
+    } finally {
+      setClearing(false)
     }
   }
 
@@ -1424,6 +1498,10 @@ export function ConnectedCoach({
       buffer += decoder.decode()
       if (buffer.trim()) readEvent(buffer)
       invalidateApiCache(['/chat'])
+      setMessages((current) => {
+        saveChatCache(current)
+        return current
+      })
       if (sawDraftOrForm) {
         invalidateApiCache(['/workout-plans', '/goals', '/assessments', '/reports'])
         refreshHintsAndCodes()
@@ -1469,20 +1547,81 @@ export function ConnectedCoach({
     }
   }
 
+  const mentionMatch = text.match(/(?:^|\s)@([^\s]*)$/)
+  const slashMatch = !mentionMatch ? text.match(/(?:^|\s)\/([^\s]*)$/) : null
+  const hasMentionInText = /(?:^|\s)@[A-Za-z0-9_-]+/.test(text)
+
+  const filteredPlanOptions = useMemo(() => {
+    if (!mentionMatch) return []
+    const q = mentionMatch[1].toLowerCase()
+    return planCodes.filter((p) => !q || p.code.toLowerCase().includes(q) || p.name.toLowerCase().includes(q))
+  }, [mentionMatch, planCodes])
+
+  const filteredSlashOptions = useMemo(() => {
+    if (!slashMatch) return []
+    const q = slashMatch[1].toLowerCase()
+    return COACH_SLASH_COMMANDS.filter(
+      (c) => !q || c.cmd.slice(1).toLowerCase().includes(q) || c.label.toLowerCase().includes(q),
+    )
+  }, [slashMatch])
+
+  const activeAcKind = mentionMatch && filteredPlanOptions.length > 0 ? 'mention' : slashMatch && filteredSlashOptions.length > 0 ? 'slash' : null
+
+  useEffect(() => {
+    setAcIndex(0)
+  }, [text])
+
+  const applyMentionOption = (code: string) => {
+    setText((prev) => prev.replace(/(?:^|\s)@([^\s]*)$/, (m) => `${m.startsWith(' ') ? ' ' : ''}@${code} `))
+    inputRef.current?.focus()
+  }
+
+  const applySlashOption = (cmd: (typeof COACH_SLASH_COMMANDS)[number]) => {
+    const replacement = hasMentionInText && 'planPrompt' in cmd ? cmd.planPrompt : cmd.prompt
+    setText((prev) => prev.replace(/(?:^|\s)\/([^\s]*)$/, (m) => `${m.startsWith(' ') ? ' ' : ''}${replacement}`))
+    inputRef.current?.focus()
+  }
+
+  const expandSlashBeforeSend = (raw: string) => {
+    const hasMention = /(?:^|\s)@[A-Za-z0-9_-]+/.test(raw)
+    return raw.replace(/(?:^|\s)(\/[a-z]+)\b/i, (full, tokenCmd: string) => {
+      const found = COACH_SLASH_COMMANDS.find((c) => c.cmd === tokenCmd.toLowerCase())
+      if (!found) return full
+      const prefix = full.startsWith(' ') ? ' ' : ''
+      const expanded = hasMention && 'planPrompt' in found ? found.planPrompt : found.prompt
+      return `${prefix}${expanded}`
+    })
+  }
+
   return <div className="flex min-h-[70vh] flex-col rounded-2xl border border-white/10 bg-[#191919]">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/8 p-5">
-      <div className="flex items-center gap-3"><span className="rounded-xl bg-[#ff4d0a]/15 p-2 text-[#ff7040]"><Sparkles size={19}/></span><div><h1 className="font-bold">VYTAL Coach</h1><p className="text-xs text-white/40">Connected to your account and saved fitness data</p></div></div>
+      <div className="flex items-center gap-3">
+        <span className="rounded-xl bg-[#ff4d0a]/15 p-2 text-[#ff7040]"><Sparkles size={19}/></span>
+        <div>
+          <h1 className="font-bold">VYTAL Coach</h1>
+          <p className="text-xs text-white/40">Type @ to mention a plan · Type / for slash commands</p>
+        </div>
+      </div>
       <div className="flex items-center gap-2">
+        {loadingHistory && <LoadingNotice message="Syncing chat…" />}
         {historyHasNext && <button onClick={() => void loadOlderHistory()} disabled={busy} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-white/70 hover:text-white disabled:opacity-40">Load older</button>}
-        <button onClick={() => void clearHistory()} disabled={busy} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-white/55 hover:text-red-300 disabled:opacity-40"><Trash2 className="mr-1 inline" size={13}/>Clear history</button>
+        {confirmClear ? (
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs text-red-300">Clear all?</span>
+            <button onClick={() => void clearHistory()} disabled={busy || clearing} className="rounded-lg bg-red-500/85 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-40">{clearing ? 'Clearing…' : 'Confirm'}</button>
+            <button onClick={() => setConfirmClear(false)} disabled={clearing} className="rounded-lg px-2 py-1.5 text-xs text-white/55 hover:text-white">Cancel</button>
+          </div>
+        ) : (
+          <button onClick={() => setConfirmClear(true)} disabled={busy || clearing} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-white/55 hover:text-red-300 disabled:opacity-40"><Trash2 className="mr-1 inline" size={13}/>Clear chat</button>
+        )}
       </div>
     </header>
     {coachHints.length > 0 && (
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 bg-[#ff4d0a]/10 px-5 py-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 bg-white/[.03] px-5 py-3 text-xs">
         <p className="text-white/80">{coachHints.map((h) => h.text).join(' ')}</p>
         <div className="flex flex-wrap gap-2">
           {coachHints.map((h) => (
-            <button key={h.label} type="button" onClick={() => void sendMessage(h.prompt)} disabled={busy} className="rounded-lg bg-[#ff4d0a] px-3 py-1.5 font-bold text-black disabled:opacity-40">{h.label}</button>
+            <button key={h.label} type="button" onClick={() => void sendMessage(h.prompt)} disabled={busy} className="rounded-lg bg-[#e85d2a] px-3 py-1.5 font-semibold text-white hover:bg-[#f06b3a] disabled:opacity-40">{h.label}</button>
           ))}
         </div>
       </div>
@@ -1490,12 +1629,12 @@ export function ConnectedCoach({
     <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
       {messages.map((message, index) => (
         <div key={`${index}-${message.role}`} className="space-y-2">
-          <div className={`max-w-[88%] whitespace-pre-wrap rounded-2xl p-4 text-sm leading-relaxed ${message.role === 'user' ? 'ml-auto bg-[#ff4d0a] text-black' : 'bg-white/[.06] text-white/85'}`}>
+          <div className={`max-w-[88%] whitespace-pre-wrap rounded-2xl p-4 text-sm leading-relaxed ${message.role === 'user' ? 'ml-auto border border-[#e85d2a]/35 bg-[#e85d2a]/15 text-white/95' : 'bg-white/[.055] text-white/90'}`}>
             {message.content || 'Thinking…'}
             {message.formSubmission && (
-              <div className="mt-2 rounded-lg bg-black/15 p-2.5 text-xs">
-                <p className="font-semibold opacity-80">Submitted {message.formSubmission.template || message.formSubmission.context}</p>
-                <div className="mt-1 space-y-0.5 opacity-75">
+              <div className="mt-2 rounded-lg bg-black/25 p-2.5 text-xs">
+                <p className="font-semibold text-white/85">Submitted {message.formSubmission.template || message.formSubmission.context}</p>
+                <div className="mt-1 space-y-0.5 text-white/70">
                   {Object.entries(message.formSubmission.values).map(([k, v]) => (
                     <div key={k}>{k}: {Array.isArray(v) ? v.join(', ') : String(v ?? '—')}</div>
                   ))}
@@ -1504,12 +1643,12 @@ export function ConnectedCoach({
             )}
           </div>
           {message.draft && (
-            <section className="max-w-[88%] rounded-xl border border-[#ff7040]/25 bg-[#ff4d0a]/5 p-4">
-              <p className="text-xs font-semibold uppercase tracking-widest text-[#ff7040]">Workout plan draft · @{message.draft.code}</p>
-              <h2 className="mt-1 font-semibold">{message.draft.data?.name || 'AI-generated workout plan'}</h2>
+            <section className="max-w-[88%] rounded-xl border border-white/12 bg-white/[.035] p-4">
+              <p className="text-xs font-semibold uppercase tracking-widest text-[#f08b65]">Workout plan draft · @{message.draft.code}</p>
+              <h2 className="mt-1 font-semibold text-white/95">{message.draft.data?.name || 'AI-generated workout plan'}</h2>
               <div className="mt-3 flex flex-wrap gap-2">
-                <button onClick={() => void handleDraftAction(message.draft!.code, 'view')} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-white/80 hover:border-[#ff7040]">View plan</button>
-                <button onClick={() => void handleDraftAction(message.draft!.code, 'active')} className="rounded-lg bg-[#ff4d0a] px-3 py-2 text-xs font-bold text-black">Activate draft</button>
+                <button onClick={() => void handleDraftAction(message.draft!.code, 'view')} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-white/80 hover:border-white/30 hover:text-white">View plan</button>
+                <button onClick={() => void handleDraftAction(message.draft!.code, 'active')} className="rounded-lg bg-[#e85d2a] px-3 py-2 text-xs font-semibold text-white hover:bg-[#f06b3a]">Activate draft</button>
                 <button onClick={() => void handleDraftAction(message.draft!.code, 'delete')} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-white/65 hover:text-red-300">Discard draft</button>
               </div>
             </section>
@@ -1543,7 +1682,94 @@ export function ConnectedCoach({
       {busy && <p className="text-xs text-white/40">Your coach is thinking…</p>}
       <div ref={messagesEndRef} />
     </div>
-    <div className="border-t border-white/8 p-4"><div className="mb-3 flex flex-wrap gap-2">{['Build me a 3-day plan', 'What can replace push-ups?', 'How am I progressing?'].map((suggestion) => <button key={suggestion} type="button" onClick={() => setText(suggestion)} className="rounded-full border border-white/10 px-3 py-2 text-xs text-white/55 hover:border-[#ff4d0a]/60">{suggestion}</button>)}{planCodes.map((plan) => <button key={plan.code} type="button" onClick={() => setText((prev) => `${prev ? `${prev} ` : ''}@${plan.code} `)} className="rounded-full border border-[#ff7040]/30 bg-[#ff4d0a]/10 px-3 py-2 text-xs text-[#ff7040]">@{plan.code}</button>)}</div><form onSubmit={(event) => { event.preventDefault(); void sendMessage(text) }} className="flex gap-2"><label htmlFor="coach-message" className="sr-only">Message your coach</label><input id="coach-message" value={text} onChange={(event) => setText(event.target.value)} placeholder="Ask your coach anything…" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm outline-none placeholder:text-white/35 focus:border-[#ff4d0a]"/><button disabled={busy || !text.trim()} aria-label="Send message" className="rounded-xl bg-[#ff4d0a] px-4 text-black disabled:opacity-40"><Send size={17}/></button></form></div>
+    <div className="relative border-t border-white/8 p-4">
+      {activeAcKind === 'mention' && (
+        <div className="absolute bottom-full left-4 right-4 z-20 mb-2 max-h-56 overflow-y-auto rounded-xl border border-white/15 bg-[#1e1e1e] p-1.5 shadow-2xl">
+          <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white/40">Mention a workout plan (@)</p>
+          {filteredPlanOptions.map((plan, idx) => (
+            <button
+              key={plan.code}
+              type="button"
+              onClick={() => applyMentionOption(plan.code)}
+              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition ${
+                idx === acIndex ? 'bg-white/[.10] text-white' : 'text-white/80 hover:bg-white/[.06]'
+              }`}
+            >
+              <span className="truncate font-semibold text-[#f08b65]">@{plan.code} <span className="font-normal text-white/80">— {plan.name}</span></span>
+              <span className="shrink-0 rounded bg-white/[.07] px-1.5 py-0.5 text-[10px] uppercase text-white/55">{plan.status}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {activeAcKind === 'slash' && (
+        <div className="absolute bottom-full left-4 right-4 z-20 mb-2 max-h-64 overflow-y-auto rounded-xl border border-white/15 bg-[#1e1e1e] p-1.5 shadow-2xl">
+          <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white/40">
+            Coach commands (/){hasMentionInText ? ' · applies to mentioned plan' : ''}
+          </p>
+          {filteredSlashOptions.map((item, idx) => (
+            <button
+              key={item.cmd}
+              type="button"
+              onClick={() => applySlashOption(item)}
+              className={`flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-xs transition ${
+                idx === acIndex ? 'bg-white/[.10] text-white' : 'text-white/80 hover:bg-white/[.06]'
+              }`}
+            >
+              <span className="font-mono font-semibold text-[#f08b65]">{item.cmd}</span>
+              <span className="flex-1 truncate text-white/70">{item.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="mb-3 flex flex-wrap gap-2">
+        {['Build me a 3-day plan', 'What can replace push-ups?', 'How am I progressing?'].map((suggestion) => (
+          <button key={suggestion} type="button" onClick={() => setText(suggestion)} className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-white/65 hover:border-white/25 hover:text-white">{suggestion}</button>
+        ))}
+        {planCodes.map((plan) => (
+          <button key={plan.code} type="button" onClick={() => setText((prev) => `${prev ? `${prev.trimEnd()} ` : ''}@${plan.code} `)} className="rounded-full border border-[#e85d2a]/30 bg-[#e85d2a]/10 px-3 py-1.5 text-xs text-[#f08b65] hover:bg-[#e85d2a]/20">@{plan.code}</button>
+        ))}
+      </div>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          void sendMessage(expandSlashBeforeSend(text))
+        }}
+        className="flex gap-2"
+      >
+        <label htmlFor="coach-message" className="sr-only">Message your coach</label>
+        <input
+          ref={inputRef}
+          id="coach-message"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (!activeAcKind) return
+            const len = activeAcKind === 'mention' ? filteredPlanOptions.length : filteredSlashOptions.length
+            if (len === 0) return
+            if (event.key === 'ArrowDown') {
+              event.preventDefault()
+              setAcIndex((prev) => (prev + 1) % len)
+            } else if (event.key === 'ArrowUp') {
+              event.preventDefault()
+              setAcIndex((prev) => (prev - 1 + len) % len)
+            } else if (event.key === 'Tab' || event.key === 'Enter') {
+              event.preventDefault()
+              if (activeAcKind === 'mention' && filteredPlanOptions[acIndex]) {
+                applyMentionOption(filteredPlanOptions[acIndex].code)
+              } else if (activeAcKind === 'slash' && filteredSlashOptions[acIndex]) {
+                applySlashOption(filteredSlashOptions[acIndex])
+              }
+            } else if (event.key === 'Escape') {
+              event.preventDefault()
+              setText((prev) => prev.replace(/(?:^|\s)[@/][^\s]*$/, ''))
+            }
+          }}
+          placeholder="Ask your coach, @mention a plan, or type / for commands…"
+          className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm outline-none placeholder:text-white/35 focus:border-[#ff4d0a]"
+        />
+        <button disabled={busy || !text.trim()} aria-label="Send message" className="rounded-xl bg-[#ff4d0a] px-4 text-black disabled:opacity-40"><Send size={17}/></button>
+      </form>
+    </div>
   </div>
 }
 

@@ -246,14 +246,14 @@ export function VytalBodyMap({
           <button
             type="button"
             onClick={() => setView('anterior')}
-            className={`rounded-md px-2.5 py-1 font-semibold transition ${view === 'anterior' ? 'bg-[#ff4d0a] text-black' : 'text-white/55 hover:text-white'}`}
+            className={`rounded-md px-2.5 py-1 font-semibold transition ${view === 'anterior' ? 'bg-[#e85d2a] text-white' : 'text-white/60 hover:text-white'}`}
           >
             Front
           </button>
           <button
             type="button"
             onClick={() => setView('posterior')}
-            className={`rounded-md px-2.5 py-1 font-semibold transition ${view === 'posterior' ? 'bg-[#ff4d0a] text-black' : 'text-white/55 hover:text-white'}`}
+            className={`rounded-md px-2.5 py-1 font-semibold transition ${view === 'posterior' ? 'bg-[#e85d2a] text-white' : 'text-white/60 hover:text-white'}`}
           >
             Back
           </button>
@@ -264,8 +264,8 @@ export function VytalBodyMap({
         <Model
           type={view}
           data={data}
-          bodyColor={isRest ? '#57595e' : '#9ca3af'}
-          highlightedColors={['#6f9fc7', '#ff4d0a']}
+          bodyColor={isRest ? '#57595e' : '#8b929e'}
+          highlightedColors={['#6897bf', '#e85d2a']}
           onClick={handleMuscleClick}
           style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           svgStyle={{ width: '100%', height: '100%', maxWidth: '210px', cursor: 'pointer', filter: 'drop-shadow(0 12px 20px rgba(0,0,0,.55))' }}
@@ -273,12 +273,12 @@ export function VytalBodyMap({
       </div>
 
       <div className="mt-3 flex w-full flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-3 text-white/60">
+        <div className="flex flex-wrap items-center gap-3 text-white/65">
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-[#ff4d0a]" /> Primary
+            <span className="size-2.5 rounded-full bg-[#e85d2a]" /> Primary
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-[#6f9fc7]" /> Secondary
+            <span className="size-2.5 rounded-full bg-[#6897bf]" /> Secondary
           </span>
         </div>
         {clickedMuscle && (
