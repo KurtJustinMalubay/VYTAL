@@ -326,7 +326,7 @@ export async function apiRequest<T>(
     })
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') throw error
-    throw new Error(`Could not reach the VYTAL backend at ${API_BASE_URL}. Check that it is running and accessible.`)
+    throw new Error(`Could not reach the VYTAL backend at ${API_BASE_URL} while requesting ${method} ${path}. Check that the URL is correct, the API is running, and it allows this frontend origin.`)
   }
 
   if (response.status === 204) {

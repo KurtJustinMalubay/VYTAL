@@ -34,9 +34,14 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="VYTAL Backend", version="0.3.0", lifespan=lifespan)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
+def get_cors_origins(app_env: str, configured_origins: str) -> list[str]:
+    origins = [origin.strip().rstrip("/") for origin in configured_origins.split(",") if origin.strip()]
+    if "*" in origins:
+        raise RuntimeError("CORS_ORIGINS must contain explicit origins, not '*'.")
+
+    development_origins = [
+        "http://127.0.0.1:8010",
+        "http://localhost:8010",
         "http://127.0.0.1:8001",
         "http://localhost:8001",
         "http://127.0.0.1:8000",
@@ -49,7 +54,15 @@ app.add_middleware(
         "http://localhost:5500",
         "http://127.0.0.1:8080",
         "http://localhost:8080",
-    ],
+    ]
+    if app_env.strip().lower() in {"development", "dev", "test"}:
+        return [*development_origins, *origins]
+    return origins
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_cors_origins(settings.app_env, settings.cors_origins),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Accept"],

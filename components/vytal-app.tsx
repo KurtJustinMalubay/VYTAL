@@ -41,14 +41,64 @@ import {
 
 type View = 'today' | 'train' | 'eat' | 'progress' | 'coach'
 type OnboardingCapture = { answers: Answers; units: Record<string, string> }
+type PendingAssessmentSetup = { email: string; survey: OnboardingCapture }
 type ActiveWorkout = { record: WorkoutSessionRecord; plan: WorkoutPlan; day: WorkoutPlanDay }
 type Meal = { name: string; calories: number; protein: number; carbs: number; fat: number }
 const API = API_BASE_URL
+const PENDING_ASSESSMENT_SETUP_KEY = 'vytal-pending-assessment-setup'
 const navItems: { id: View; label: string; icon: typeof Activity }[] = [
   { id: 'today', label: 'Today', icon: Activity }, { id: 'train', label: 'Train', icon: Dumbbell },
   { id: 'eat', label: 'Eat', icon: Utensils }, { id: 'progress', label: 'Progress', icon: BarChart3 },
   { id: 'coach', label: 'Coach', icon: MessageCircle },
 ]
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isStringRecord(value: unknown): value is Record<string, string> {
+  return isRecord(value) && Object.values(value).every((item) => typeof item === 'string')
+}
+
+function readPendingAssessmentSetup(): PendingAssessmentSetup | null {
+  const saved = sessionStorage.getItem(PENDING_ASSESSMENT_SETUP_KEY)
+  if (!saved) return null
+  let value: unknown
+  try {
+    value = JSON.parse(saved)
+  } catch {
+    sessionStorage.removeItem(PENDING_ASSESSMENT_SETUP_KEY)
+    return null
+  }
+  if (!isRecord(value) || typeof value.email !== 'string' || !isRecord(value.survey)
+    || !isRecord(value.survey.answers) || !isStringRecord(value.survey.units)) {
+    sessionStorage.removeItem(PENDING_ASSESSMENT_SETUP_KEY)
+    return null
+  }
+  return {
+    email: value.email,
+    survey: { answers: value.survey.answers, units: value.survey.units },
+  }
+}
+
+function storePendingAssessmentSetup(setup: PendingAssessmentSetup): boolean {
+  try {
+    sessionStorage.setItem(PENDING_ASSESSMENT_SETUP_KEY, JSON.stringify(setup))
+    return true
+  } catch {
+    return false
+  }
+}
+
+function clearPendingAssessmentSetup() {
+  try {
+    sessionStorage.removeItem(PENDING_ASSESSMENT_SETUP_KEY)
+  } catch {
+    return false
+  }
+  return true
+}
+
 function Brand({ dark = false }: { dark?: boolean }) {
   return <span className={`inline-flex items-center gap-2 text-[1.15rem] font-black tracking-[-.05em] ${dark ? 'text-white' : 'text-[#171717]'}`}>
     <span className="text-[#ff4d0a] text-2xl leading-none">✓</span>VYTAL
@@ -179,14 +229,14 @@ function Landing({ onStart, onSignIn }: { onStart: () => void; onSignIn: () => v
   </main>
 }
 
-function Auth({ survey, initialMode = 'register', onAuthenticated, onBack, onCreateAccount, onDemo }: { survey: OnboardingCapture | null; initialMode?: 'register' | 'login'; onAuthenticated: (token: string, user: User) => void; onBack: () => void; onCreateAccount?: () => void; onDemo?: () => void }) {
+function Auth({ survey, initialMode = 'register', initialPendingAssessmentRetry = false, initialEmail = '', onAuthenticated, onSetupPending, onBack, onCreateAccount, onDemo }: { survey: OnboardingCapture | null; initialMode?: 'register' | 'login'; initialPendingAssessmentRetry?: boolean; initialEmail?: string; onAuthenticated: (token: string, user: User) => void; onSetupPending: (setup: PendingAssessmentSetup | null) => void; onBack: () => void; onCreateAccount?: () => void; onDemo?: () => void }) {
   const [mode, setMode] = useState<'register' | 'login'>(initialMode)
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(initialEmail)
   const [password, setPassword] = useState('')
   const [name, setName] = useState(() => (typeof survey?.answers.preferredName === 'string' ? survey.answers.preferredName : ''))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [pendingAssessmentRetry, setPendingAssessmentRetry] = useState(false)
+  const [pendingAssessmentRetry, setPendingAssessmentRetry] = useState(initialPendingAssessmentRetry)
 
   const switchMode = () => {
     setError('')
@@ -202,6 +252,9 @@ function Auth({ survey, initialMode = 'register', onAuthenticated, onBack, onCre
     setBusy(true)
     setError('')
     let accountCreated = false
+    let assessmentSaved = false
+    let setupAssessmentPending = false
+    let pendingSetupStored = false
     try {
       if (mode === 'register' && !survey) {
         throw new Error('Complete the onboarding assessment before creating an account.')
@@ -210,12 +263,19 @@ function Auth({ survey, initialMode = 'register', onAuthenticated, onBack, onCre
       const registrationAssessment = needsAssessment && survey
         ? toAssessmentPayload(survey.answers, survey.units)
         : null
+      setupAssessmentPending = Boolean(registrationAssessment)
+      assessmentSaved = !registrationAssessment
       if (mode === 'register') {
         await apiRequest<User>('/auth/register', undefined, {
           method: 'POST',
           body: { email, password, name },
         })
         accountCreated = true
+        if (survey) {
+          const setup = { email, survey }
+          pendingSetupStored = storePendingAssessmentSetup(setup)
+          onSetupPending(setup)
+        }
       }
       const result = await apiRequest<{ access_token: string }>('/auth/login', undefined, {
         method: 'POST',
@@ -230,6 +290,10 @@ function Auth({ survey, initialMode = 'register', onAuthenticated, onBack, onCre
           method: 'POST',
           body: registrationAssessment,
         })
+        assessmentSaved = true
+        setPendingAssessmentRetry(false)
+        clearPendingAssessmentSetup()
+        onSetupPending(null)
         const optionalMeasures = toOptionalSurveyMeasurements(survey.answers, survey.units)
         await Promise.allSettled(
           optionalMeasures.map((m) => apiRequest('/measurements', token, { method: 'POST', body: m })),
@@ -239,17 +303,32 @@ function Auth({ survey, initialMode = 'register', onAuthenticated, onBack, onCre
         } catch {
           // Ignore storage errors; core assessment is already saved on the backend.
         }
-        setPendingAssessmentRetry(false)
       }
       const user = await apiRequest<User>('/auth/me', token)
       onAuthenticated(token, user)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to connect. Please try again.'
-      if (accountCreated) {
+      if (accountCreated) setMode('login')
+      const setupNeedsRetry = Boolean(setupAssessmentPending && survey && !assessmentSaved && (accountCreated || pendingAssessmentRetry))
+      if (setupNeedsRetry && survey) {
+        const setup = { email, survey }
+        if (!pendingSetupStored) pendingSetupStored = storePendingAssessmentSetup(setup)
+        onSetupPending(setup)
         setPendingAssessmentRetry(true)
-        setMode('login')
-        setError(`Your account was created, but setup did not finish: ${message} Sign in with this account to retry setup.`)
+        const accountMessage = accountCreated ? 'Your account was created, but setup did not finish:' : 'Setup did not finish:'
+        const retryMessage = pendingSetupStored
+          ? 'Sign in with this account to retry setup. Your survey is temporarily saved in this browser session.'
+          : 'Keep this page open and retry; your browser could not save the pending assessment.'
+        setError(`${accountMessage} ${message} ${retryMessage}`)
+      } else if (accountCreated) {
+        setPendingAssessmentRetry(false)
+        setError(`Your account and assessment were saved, but sign-in could not finish: ${message} Sign in with this account to continue.`)
       } else {
+        if (pendingAssessmentRetry && assessmentSaved) {
+          setPendingAssessmentRetry(false)
+          clearPendingAssessmentSetup()
+          onSetupPending(null)
+        }
         setError(message)
       }
     } finally {
@@ -275,14 +354,16 @@ function Auth({ survey, initialMode = 'register', onAuthenticated, onBack, onCre
               Your baseline metrics, training schedule, equipment, injuries, waist/chest measurements, and safety screening are saved to your VYTAL account. Additional lifestyle and diet preferences from the survey are kept locally in this browser session.
             </p>
           )}
-          <button disabled={busy} className="mt-2 rounded-xl bg-[#ff4d0a] px-4 py-3 font-bold text-black disabled:opacity-50">{busy ? 'Connecting…' : mode === 'register' ? 'Create account' : 'Sign in'}</button>
+          <button disabled={busy} className="mt-2 rounded-xl bg-[#ff4d0a] px-4 py-3 font-bold text-black disabled:opacity-50">{busy ? 'Connecting…' : pendingAssessmentRetry ? 'Retry setup' : mode === 'register' ? 'Create account' : 'Sign in'}</button>
         </form>
         {onDemo && <div className="mt-6 border-t border-white/10 pt-5">
           <p className="text-sm text-white/55">Want to explore without signing in?</p>
           <button type="button" onClick={onDemo} className="mt-3 w-full rounded-xl border border-[#ff7040]/50 px-4 py-3 text-sm font-semibold text-[#ff7040] transition hover:bg-[#ff4d0a]/10">Continue with demo account</button>
           <p className="mt-2 text-center text-xs text-white/35">Local sample data only. No account is created.</p>
         </div>}
-        <p className="mt-5 text-center text-sm text-white/55">{mode === 'register' ? 'Already have an account?' : 'New to VYTAL?'} <button type="button" onClick={switchMode} className="font-semibold text-white underline underline-offset-4">{mode === 'register' ? 'Sign in' : 'Create account'}</button></p>
+        {pendingAssessmentRetry
+          ? <p className="mt-5 text-center text-sm text-white/55">Sign in with this account to finish setup.</p>
+          : <p className="mt-5 text-center text-sm text-white/55">{mode === 'register' ? 'Already have an account?' : 'New to VYTAL?'} <button type="button" onClick={switchMode} className="font-semibold text-white underline underline-offset-4">{mode === 'register' ? 'Sign in' : 'Create account'}</button></p>}
         <p className="mt-5 text-center text-xs text-white/35">Secure account access powered by the VYTAL API.</p>
       </div>
     </div>
@@ -329,6 +410,7 @@ function DemoWorkoutSession({ onExit }: { onExit:()=>void }) {
 export default function VytalApp() {
   const [stage, setStage] = useState<'landing' | 'survey' | 'auth' | 'app'>('landing')
   const [survey, setSurvey] = useState<OnboardingCapture | null>(null)
+  const [pendingSetup, setPendingSetup] = useState<PendingAssessmentSetup | null>(null)
   const [token, setToken] = useState('')
   const [user, setUser] = useState<User | null>(null)
   const [view, setView] = useState<View>('today')
@@ -359,6 +441,17 @@ export default function VytalApp() {
     }
 
     if (!savedToken) {
+      try {
+        const pending = readPendingAssessmentSetup()
+        if (pending) {
+          setPendingSetup(pending)
+          setSurvey(pending.survey)
+          setAuthReturnTo('survey')
+          setStage('auth')
+        }
+      } catch (restoreError) {
+        setAuthRestoreError(restoreError instanceof Error ? restoreError.message : 'Could not restore the pending setup.')
+      }
       setAuthReady(true)
       return () => { active = false }
     }
@@ -442,6 +535,8 @@ export default function VytalApp() {
 
   const authenticate = (accessToken: string, authenticatedUser: User) => {
     clearApiCache()
+    clearPendingAssessmentSetup()
+    setPendingSetup(null)
     try {
       sessionStorage.setItem('vytal_access_token', accessToken)
     } catch {
@@ -506,8 +601,11 @@ export default function VytalApp() {
   if (stage === 'auth') {
     return <Auth
       survey={survey}
-      initialMode={authReturnTo === 'landing' ? 'login' : 'register'}
-      onBack={() => setStage(authReturnTo)}
+      initialMode={pendingSetup ? 'login' : authReturnTo === 'landing' ? 'login' : 'register'}
+      initialPendingAssessmentRetry={pendingSetup !== null}
+      initialEmail={pendingSetup?.email ?? ''}
+      onSetupPending={setPendingSetup}
+      onBack={() => setStage(pendingSetup ? 'landing' : authReturnTo)}
       onCreateAccount={authReturnTo === 'landing' ? () => { setAuthReturnTo('survey'); setStage('survey') } : undefined}
       onDemo={process.env.NODE_ENV !== 'production' ? () => {
         setDemoMode(true)
@@ -538,10 +636,12 @@ export default function VytalApp() {
           ? <DemoWorkoutSession onExit={() => { setSessionOpen(false); setView('today') }}/>
           : workout
             ? <ConnectedWorkoutSession
+                key={workout.record.id}
                 token={token}
                 workout={workout}
                 onExit={() => { setWorkout(null); setSessionOpen(false); setView('today') }}
                 onComplete={() => setDashboardActionError('')}
+                onStartNextWorkout={startWorkout}
               />
             : <p className="text-sm text-white/50">Loading your active workout…</p>
         : demoMode

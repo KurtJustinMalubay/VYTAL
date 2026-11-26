@@ -11,6 +11,7 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
     debug: bool = True
+    cors_origins: str = ""
 
     database_url: str = "sqlite+aiosqlite:///./vytal.db"
     test_database_url: str = "sqlite+aiosqlite:///./test.db"

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   ArrowRight, Check, ChevronDown, ClipboardCheck, Copy, Dumbbell, Edit3, Flame, MessageCircle, Pause, Play, Plus, RotateCcw, Send,
   Sparkles, Timer, Trash2, Utensils, X,
@@ -70,6 +70,13 @@ function localDate(date = new Date()) {
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
+}
+
+function getNextPlanDayAfter(plan: WorkoutPlan, dayNumber?: number): WorkoutPlanDay | undefined {
+  const days = [...plan.days].sort((a, b) => a.day_number - b.day_number)
+  if (days.length === 0) return undefined
+  const currentIndex = days.findIndex((day) => day.day_number === dayNumber)
+  return days[currentIndex === -1 ? 0 : (currentIndex + 1) % days.length]
 }
 
 export function ConnectedToday({
@@ -345,16 +352,30 @@ export function ConnectedTrain({
   useEffect(() => { loadPlans() }, [token])
 
   const getNextPlanDay = (plan: WorkoutPlan): WorkoutPlanDay | undefined => {
-    const sorted = [...plan.days].sort((a, b) => a.day_number - b.day_number)
-    if (sorted.length === 0) return undefined
-    const lastCompleted = sessions.find((s) => s.plan_id === plan.id && s.status === 'completed')
-    if (!lastCompleted) return sorted[0]
-    const lastIdx = sorted.findIndex((d) => d.routine.id === lastCompleted.routine_id)
-    if (lastIdx === -1) return sorted[0]
-    return sorted[(lastIdx + 1) % sorted.length]
+    const lastCompleted = sessions
+      .filter((session) => session.plan_id === plan.id && session.status === 'completed')
+      .sort((a, b) => Date.parse(b.completed_at ?? b.started_at) - Date.parse(a.completed_at ?? a.started_at))[0]
+    const lastCompletedDay = lastCompleted
+      ? plan.days.find((day) => day.routine.id === lastCompleted.routine_id)
+      : undefined
+    return getNextPlanDayAfter(plan, lastCompletedDay?.day_number)
+  }
+
+  const startDay = async (plan: WorkoutPlan, day: WorkoutPlanDay) => {
+    if (activeWorkout || startingPlanCode) return
+    setStartingPlanCode(plan.code)
+    setError('')
+    try {
+      await onStart(plan, day)
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Could not start this workout.')
+    } finally {
+      setStartingPlanCode(null)
+    }
   }
 
   const startPlan = async (plan: WorkoutPlan) => {
+    if (activeWorkout || startingPlanCode) return
     const nextDay = getNextPlanDay(plan)
     if (!nextDay) {
       setError('Add at least one day to this plan before starting.')
@@ -466,11 +487,20 @@ export function ConnectedTrain({
     </div>
     {error && <ErrorNotice message={error}/>}
     {trainTab === 'plans' && <>
+      {activeWorkout && !plans.some((plan) => plan.status === 'active' && plan.days.length > 0) && (
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#ff7040]/25 bg-[#ff4d0a]/[.07] p-4">
+          <div>
+            <p className="text-sm font-semibold">You have a workout in progress</p>
+            <p className="mt-1 text-xs text-white/50">Resume it before starting another session.</p>
+          </div>
+          <button type="button" onClick={onResume} className="rounded-lg bg-[#ff4d0a] px-4 py-2 text-xs font-bold text-black"><Play className="mr-1.5 inline" size={13}/>Resume workout</button>
+        </div>
+      )}
       <TrainingCalendar
         activePlan={plans.find((p) => p.status === 'active')}
         sessions={sessions}
         activeWorkout={activeWorkout}
-        onStartDay={onStart}
+        onStartDay={startDay}
         onResume={onResume}
       />
       {newPlanOpen && (
@@ -483,7 +513,10 @@ export function ConnectedTrain({
       {loading && <LoadingNotice message="Syncing training plans…" />}
       {!loading && plans.length === 0
         ? <section className="mt-5 rounded-2xl border border-white/10 bg-[#191919] p-6"><h2 className="text-lg font-semibold">No plans yet</h2><p className="mt-2 text-sm text-white/50">Create a draft plan or ask VYTAL Coach to draft one for you.</p><button onClick={onBuildAI} className="mt-4 rounded-xl bg-[#ff4d0a] px-4 py-2.5 text-sm font-bold text-black">Ask AI to build a plan</button></section>
-        : plans.length > 0 && <div className="mt-5 space-y-4">{plans.map((plan) => <section key={plan.id} className="rounded-2xl border border-white/10 bg-[#191919] p-5 sm:p-6">
+        : plans.length > 0 && <div className="mt-5 space-y-4">{plans.map((plan) => {
+            const nextWorkoutDay = getNextPlanDay(plan)
+            const nextWorkoutSets = nextWorkoutDay?.routine.exercises.reduce((total, item) => total + item.sets, 0) ?? 0
+            return <section key={plan.id} className="rounded-2xl border border-white/10 bg-[#191919] p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -498,13 +531,14 @@ export function ConnectedTrain({
                   </div>
                   <h2 className="mt-1.5 text-xl font-bold">{plan.name}</h2>
                   {plan.description && <p className="mt-2 text-sm text-white/55">{plan.description}</p>}
+                  {nextWorkoutDay && (
+                    <p className="mt-2 text-xs text-[#ff8659]">
+                      Next up · Day {nextWorkoutDay.day_number}: {nextWorkoutDay.label} · {nextWorkoutDay.routine.exercises.length} exercises · {nextWorkoutSets} sets
+                    </p>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {plan.days.length > 0 && (
-                    activeWorkout && plan.status === 'active'
-                      ? <button onClick={onResume} className="inline-flex items-center gap-1.5 rounded-lg bg-[#ff4d0a] px-3 py-2 text-xs font-bold text-black"><Play size={13}/>Resume</button>
-                      : <button disabled={startingPlanCode === plan.code} onClick={() => void startPlan(plan)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#ff4d0a] px-3 py-2 text-xs font-bold text-black disabled:opacity-50"><Play size={13}/>{startingPlanCode === plan.code ? 'Starting…' : plan.status === 'active' ? 'Start plan' : 'Activate & start'}</button>
-                  )}
+                  {plan.days.length > 0 && !activeWorkout && <button disabled={startingPlanCode === plan.code} onClick={() => void startPlan(plan)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#ff4d0a] px-3 py-2 text-xs font-bold text-black disabled:opacity-50"><Play size={13}/>{startingPlanCode === plan.code ? 'Starting…' : plan.status === 'active' ? `Start Day ${nextWorkoutDay?.day_number ?? ''}` : `Activate · Start Day ${nextWorkoutDay?.day_number ?? ''}`}</button>}
                   {(plan.status === 'draft' || plan.status === 'archived') && <button onClick={() => void updatePlanStatus(plan, 'active')} className="rounded-lg border border-[#ff7040]/40 px-3 py-2 text-xs font-semibold text-[#ff7040]">Activate</button>}
                   {plan.status === 'active' && <button onClick={() => void updatePlanStatus(plan, 'archived')} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-white/65 hover:text-white">Archive</button>}
                   <button onClick={() => void clonePlan(plan.code)} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-white/65 hover:text-white"><Copy className="mr-1 inline" size={13}/>Clone</button>
@@ -517,7 +551,6 @@ export function ConnectedTrain({
                       setError(requestError instanceof Error ? requestError.message : 'Could not discard this draft.')
                     }
                   }} aria-label={`Discard ${plan.name}`} className="rounded-lg border border-white/10 p-2 text-white/50 hover:text-red-300"><Trash2 size={15}/></button>}
-                  {plan.status === 'active' && activeWorkout && <button onClick={onResume} className="self-center text-xs font-semibold text-[#ff7040]">Resume workout</button>}
                 </div>
               </div>
               {addingDayCode === plan.code && (
@@ -544,14 +577,15 @@ export function ConnectedTrain({
                       </button>
                     </div>
                     <div className="flex items-center gap-2">
-                      {plan.status === 'active' && <button onClick={() => void onStart(plan, day)} className="rounded-lg bg-[#ff4d0a] px-3 py-2 text-xs font-bold text-black">{activeWorkout ? 'Start another' : 'Start'}</button>}
+                      {plan.status === 'active' && !activeWorkout && <button disabled={startingPlanCode !== null} onClick={() => void startDay(plan, day)} className="rounded-lg bg-[#ff4d0a] px-3 py-2 text-xs font-bold text-black disabled:opacity-50">Start Day {day.day_number}</button>}
                       {plan.status === 'draft' && <button onClick={() => void removeDayFromPlan(plan.code, day.day_number)} aria-label={`Remove day ${day.day_number}`} className="rounded-lg p-1.5 text-white/45 hover:text-red-300"><Trash2 size={14}/></button>}
                     </div>
                   </div>
                   {isExpanded && <ul className="mt-3 space-y-1.5 border-t border-white/8 pt-3">{day.routine.exercises.map((item) => <li key={item.exercise_id} className="text-xs text-white/60">{item.exercise.name} <span className="text-white/35">· {item.sets} sets{item.target_reps ? ` × ${item.target_reps}` : ''}</span></li>)}</ul>}
                 </article>
               })}</div>
-            </section>)}</div>}
+            </section>
+          })}</div>}
     </>}
     {trainTab === 'routines' && <RoutinesPanel token={token} routines={routines} exercises={exercises} onChanged={loadPlans} onError={setError} />}
     {trainTab === 'exercises' && <ExerciseLibraryPanel token={token} exercises={exercises} onChanged={loadPlans} onError={setError} />}
@@ -1238,7 +1272,8 @@ export function ConnectedCoach({
   const [coachHints, setCoachHints] = useState<{ label: string; prompt: string; text: string }[]>([])
   const [historyLoaded, setHistoryLoaded] = useState(false)
   const [acIndex, setAcIndex] = useState(0)
-  const messagesEndRef = useRef<HTMLDivElement | null>(null)
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false)
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
 
   const saveChatCache = (nextMessages: ChatMessage[], page = historyPage, hasNext = historyHasNext) => {
@@ -1368,13 +1403,20 @@ export function ConnectedCoach({
     return () => { active = false }
   }, [token])
 
+  const scrollChatToBottom = useCallback((behavior: ScrollBehavior) => {
+    const messagesContainer = messagesContainerRef.current
+    if (messagesContainer) {
+      messagesContainer.scrollTo({ top: messagesContainer.scrollHeight, behavior })
+    }
+    inputRef.current?.scrollIntoView({ behavior, block: 'nearest' })
+  }, [])
+
+  const latestMessage = messages[messages.length - 1]
   useEffect(() => {
     if (!historyLoaded) return
-    const frame = window.requestAnimationFrame(() => {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-    })
+    const frame = window.requestAnimationFrame(() => scrollChatToBottom('auto'))
     return () => window.cancelAnimationFrame(frame)
-  }, [historyLoaded, messages.length])
+  }, [historyLoaded, latestMessage, scrollChatToBottom])
 
   const loadOlderHistory = async () => {
     if (!historyHasNext || busy) return
@@ -1593,8 +1635,8 @@ export function ConnectedCoach({
     })
   }
 
-  return <div className="flex min-h-[70vh] flex-col rounded-2xl border border-white/10 bg-[#191919]">
-    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/8 p-5">
+  return <div className="flex h-[calc(100dvh-11rem)] min-h-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#191919] lg:h-[calc(100dvh-5rem)]">
+    <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/8 p-5">
       <div className="flex items-center gap-3">
         <span className="rounded-xl bg-[#ff4d0a]/15 p-2 text-[#ff7040]"><Sparkles size={19}/></span>
         <div>
@@ -1605,19 +1647,10 @@ export function ConnectedCoach({
       <div className="flex items-center gap-2">
         {loadingHistory && <LoadingNotice message="Syncing chat…" />}
         {historyHasNext && <button onClick={() => void loadOlderHistory()} disabled={busy} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-white/70 hover:text-white disabled:opacity-40">Load older</button>}
-        {confirmClear ? (
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs text-red-300">Clear all?</span>
-            <button onClick={() => void clearHistory()} disabled={busy || clearing} className="rounded-lg bg-red-500/85 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-40">{clearing ? 'Clearing…' : 'Confirm'}</button>
-            <button onClick={() => setConfirmClear(false)} disabled={clearing} className="rounded-lg px-2 py-1.5 text-xs text-white/55 hover:text-white">Cancel</button>
-          </div>
-        ) : (
-          <button onClick={() => setConfirmClear(true)} disabled={busy || clearing} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-white/55 hover:text-red-300 disabled:opacity-40"><Trash2 className="mr-1 inline" size={13}/>Clear chat</button>
-        )}
       </div>
     </header>
     {coachHints.length > 0 && (
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 bg-white/[.03] px-5 py-3 text-xs">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/8 bg-white/[.03] px-5 py-3 text-xs">
         <p className="text-white/80">{coachHints.map((h) => h.text).join(' ')}</p>
         <div className="flex flex-wrap gap-2">
           {coachHints.map((h) => (
@@ -1626,7 +1659,15 @@ export function ConnectedCoach({
         </div>
       </div>
     )}
-    <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+    <div className="relative min-h-0 flex-1">
+      <div
+        ref={messagesContainerRef}
+        onScroll={(event) => {
+          const element = event.currentTarget
+          setShowJumpToLatest(element.scrollHeight - element.scrollTop - element.clientHeight > 120)
+        }}
+        className="h-full space-y-4 overflow-y-auto p-4 sm:p-6"
+      >
       {messages.map((message, index) => (
         <div key={`${index}-${message.role}`} className="space-y-2">
           <div className={`max-w-[88%] whitespace-pre-wrap rounded-2xl p-4 text-sm leading-relaxed ${message.role === 'user' ? 'ml-auto border border-[#e85d2a]/35 bg-[#e85d2a]/15 text-white/95' : 'bg-white/[.055] text-white/90'}`}>
@@ -1680,9 +1721,19 @@ export function ConnectedCoach({
       )}
       {error && <ErrorNotice message={error}/>}
       {busy && <p className="text-xs text-white/40">Your coach is thinking…</p>}
-      <div ref={messagesEndRef} />
+      </div>
+      {showJumpToLatest && (
+        <button
+          type="button"
+          onClick={() => scrollChatToBottom('smooth')}
+          className="absolute bottom-4 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-[#252525] px-4 py-2 text-xs font-medium text-white shadow-xl transition hover:border-[#ff4d0a]/60 hover:text-white"
+        >
+          <ChevronDown size={16} aria-hidden="true" />
+          Jump to latest
+        </button>
+      )}
     </div>
-    <div className="relative border-t border-white/8 p-4">
+    <div className="relative shrink-0 border-t border-white/8 p-4">
       {activeAcKind === 'mention' && (
         <div className="absolute bottom-full left-4 right-4 z-20 mb-2 max-h-56 overflow-y-auto rounded-xl border border-white/15 bg-[#1e1e1e] p-1.5 shadow-2xl">
           <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white/40">Mention a workout plan (@)</p>
@@ -1769,6 +1820,17 @@ export function ConnectedCoach({
         />
         <button disabled={busy || !text.trim()} aria-label="Send message" className="rounded-xl bg-[#ff4d0a] px-4 text-black disabled:opacity-40"><Send size={17}/></button>
       </form>
+      <div className="mt-3 flex justify-end">
+        {confirmClear ? (
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs text-red-300">Clear all?</span>
+            <button type="button" onClick={() => void clearHistory()} disabled={busy || clearing} className="rounded-lg bg-red-500/85 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-40">{clearing ? 'Clearing…' : 'Confirm'}</button>
+            <button type="button" onClick={() => setConfirmClear(false)} disabled={clearing} className="rounded-lg px-2 py-1.5 text-xs text-white/55 hover:text-white">Cancel</button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setConfirmClear(true)} disabled={busy || clearing} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-white/55 hover:text-red-300 disabled:opacity-40"><Trash2 className="mr-1 inline" size={13}/>Clear chat</button>
+        )}
+      </div>
     </div>
   </div>
 }
@@ -1785,13 +1847,18 @@ export function ConnectedWorkoutSession({
   workout,
   onExit,
   onComplete,
+  onStartNextWorkout,
 }: {
   token: string
   workout: WorkoutContext
   onExit: () => void
   onComplete: () => void
+  onStartNextWorkout: (plan: WorkoutPlan, day: WorkoutPlanDay) => Promise<void>
 }) {
-  const exercises = workout.day.routine.exercises
+  const exercises = useMemo(
+    () => [...workout.day.routine.exercises].sort((a, b) => a.order - b.order),
+    [workout.day.routine.exercises],
+  )
   const [record, setRecord] = useState(workout.record)
   const [index, setIndex] = useState(() => {
     const firstUnfinished = exercises.findIndex((entry) =>
@@ -1809,11 +1876,20 @@ export function ConnectedWorkoutSession({
   const [restTotal, setRestTotal] = useState(0)
   const [holdRunning, setHoldRunning] = useState(false)
   const [holdSeconds, setHoldSeconds] = useState(0)
+  const [startingNextWorkout, setStartingNextWorkout] = useState(false)
 
   const exercise = exercises[index]
   const exerciseSets = exercise ? record.sets.filter((set) => set.exercise_id === exercise.exercise_id) : []
   const completedSets = exerciseSets.length
   const isTimed = exercise?.exercise.exercise_type === 'timed' || exercise?.exercise.exercise_type === 'timed_failure'
+  const nextWorkoutDay = getNextPlanDayAfter(workout.plan, workout.day.day_number)
+  const totalTargetSets = exercises.reduce((total, item) => total + item.sets, 0)
+  const progressPercent = totalTargetSets > 0
+    ? Math.min(100, Math.round((record.sets.length / totalTargetSets) * 100))
+    : 0
+  const completedExerciseCount = exercises.filter((entry) =>
+    record.sets.filter((set) => set.exercise_id === entry.exercise_id).length >= entry.sets,
+  ).length
 
   // Auto-prefill target reps/duration & carry over last weight when switching exercise
   useEffect(() => {
@@ -1864,6 +1940,19 @@ export function ConnectedWorkoutSession({
       setError(requestError instanceof Error ? requestError.message : 'Could not update the workout session.')
     } finally {
       setBusy(false)
+    }
+  }
+
+  const startNextWorkout = async () => {
+    if (!nextWorkoutDay || startingNextWorkout) return
+    setStartingNextWorkout(true)
+    setError('')
+    try {
+      await onStartNextWorkout(workout.plan, nextWorkoutDay)
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Could not start the next workout.')
+    } finally {
+      setStartingNextWorkout(false)
     }
   }
 
@@ -1944,10 +2033,62 @@ export function ConnectedWorkoutSession({
     }
   }
 
-  if (done) return <div className="mx-auto max-w-xl rounded-3xl border border-white/10 bg-[#191919] p-8 text-center"><span className="mx-auto flex size-14 items-center justify-center rounded-full bg-[#ff4d0a]/15 text-[#ff7040]"><Check size={26}/></span><h1 className="mt-5 text-2xl font-bold">Session complete.</h1><p className="mt-2 text-sm text-white/55">Your workout ({record.sets.length} sets logged) was saved.</p><button onClick={onExit} className="mt-6 rounded-xl bg-[#ff4d0a] px-5 py-3 font-bold text-black">Back to today</button></div>
+  if (done) return <section className="mx-auto w-full max-w-2xl rounded-3xl border border-white/10 bg-[#191919] p-6 sm:p-9">
+    <div className="text-center">
+      <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-300"><Check size={26}/></span>
+      <p className="mt-5 text-xs font-semibold uppercase tracking-[.2em] text-emerald-300">Workout saved</p>
+      <h1 className="mt-2 text-3xl font-bold">Strong work.</h1>
+      <p className="mt-2 text-sm text-white/55">{workout.plan.name} · Day {workout.day.day_number}: {workout.day.label}</p>
+    </div>
+    <div className="mt-7 grid grid-cols-2 gap-3">
+      <div className="rounded-2xl bg-white/[.04] p-4 text-center">
+        <p className="text-2xl font-bold">{completedExerciseCount}<span className="text-sm font-medium text-white/40">/{exercises.length}</span></p>
+        <p className="mt-1 text-xs text-white/45">Exercises completed</p>
+      </div>
+      <div className="rounded-2xl bg-white/[.04] p-4 text-center">
+        <p className="text-2xl font-bold">{record.sets.length}</p>
+        <p className="mt-1 text-xs text-white/45">Sets logged</p>
+      </div>
+    </div>
+    {nextWorkoutDay && (
+      <div className="mt-5 rounded-2xl border border-[#ff7040]/25 bg-[#ff4d0a]/[.07] p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#ff8659]">Up next in your plan</p>
+            <h2 className="mt-1 text-lg font-bold">Day {nextWorkoutDay.day_number} · {nextWorkoutDay.label}</h2>
+          </div>
+          <p className="text-right text-xs text-white/50">
+            {nextWorkoutDay.routine.exercises.length} exercises
+            <span className="mx-1.5 text-white/25">·</span>
+            {nextWorkoutDay.routine.exercises.reduce((total, item) => total + item.sets, 0)} sets
+          </p>
+        </div>
+        <ol className="mt-4 space-y-2 border-t border-white/8 pt-3">
+          {nextWorkoutDay.routine.exercises.slice(0, 4).map((item, itemIndex) => (
+            <li key={`${item.exercise_id}-${itemIndex}`} className="flex items-center gap-3 text-sm text-white/75">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-white/[.07] text-[10px] text-white/45">{itemIndex + 1}</span>
+              <span className="min-w-0 flex-1 truncate">{item.exercise.name}</span>
+              <span className="shrink-0 text-xs text-white/40">{item.sets} sets</span>
+            </li>
+          ))}
+          {nextWorkoutDay.routine.exercises.length > 4 && (
+            <li className="pl-9 text-xs text-white/40">+{nextWorkoutDay.routine.exercises.length - 4} more exercises queued</li>
+          )}
+        </ol>
+      </div>
+    )}
+    {error && <ErrorNotice message={error}/>}
+    <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+      <button type="button" onClick={onExit} className="rounded-xl border border-white/15 px-5 py-3 text-sm font-semibold text-white/75 hover:text-white">Back to today</button>
+      {nextWorkoutDay && (
+        <button type="button" disabled={startingNextWorkout} onClick={() => void startNextWorkout()} className="rounded-xl bg-[#ff4d0a] px-5 py-3 text-sm font-bold text-black disabled:opacity-50">
+          {startingNextWorkout ? 'Preparing next workout…' : `Start Day ${nextWorkoutDay.day_number}`}
+          <ArrowRight className="ml-2 inline" size={16}/>
+        </button>
+      )}
+    </div>
+  </section>
   if (!exercise) return <section className="mx-auto max-w-xl rounded-3xl border border-white/10 bg-[#191919] p-8"><ErrorNotice message="This routine has no exercises to complete."/><button disabled={busy} onClick={() => void endSession('abandoned')} className="mt-4 rounded-xl border border-white/15 px-4 py-2.5 text-sm font-semibold">End session</button></section>
-
-  const totalTargetSets = Math.max(1, exercises.reduce((total, item) => total + item.sets, 0))
 
   return <section className="mx-auto max-w-2xl rounded-3xl border border-white/10 bg-[#191919] p-6 sm:p-9">
     <div className="flex items-center justify-between gap-4">
@@ -1959,29 +2100,50 @@ export function ConnectedWorkoutSession({
       <span className="rounded-xl bg-[#ff4d0a]/15 p-3 text-[#ff7040]"><Dumbbell size={22}/></span>
     </div>
 
-    <div className="mt-4 flex gap-1.5 overflow-x-auto pb-1">
-      {exercises.map((entry, idx) => {
-        const doneCount = record.sets.filter((s) => s.exercise_id === entry.exercise_id).length
-        const isDone = doneCount >= entry.sets
-        const isCurrent = idx === index
-        return (
-          <button
-            key={`${entry.exercise_id}-${idx}`}
-            type="button"
-            onClick={() => setIndex(idx)}
-            className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-              isCurrent
-                ? 'border-[#ff4d0a] bg-[#ff4d0a]/15 text-white'
-                : isDone
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                  : 'border-white/10 bg-white/[.03] text-white/55 hover:text-white'
-            }`}
-          >
-            {isDone && <Check size={11} className="mr-1 inline" />}
-            {entry.exercise.name}
-          </button>
-        )
-      })}
+    <div className="mt-5 rounded-2xl border border-white/8 bg-black/15 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-white/65">Workout queue</p>
+          <p className="mt-1 text-[11px] text-white/40">Exercises stay in your plan order</p>
+        </div>
+        <span className="shrink-0 text-xs font-semibold tabular-nums text-[#ff8659]">{record.sets.length}/{totalTargetSets} sets</span>
+      </div>
+      <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/10">
+        <div className="h-full rounded-full bg-[#ff4d0a] transition-all" style={{ width: `${progressPercent}%` }}/>
+      </div>
+      <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+        {exercises.map((entry, idx) => {
+          const doneCount = record.sets.filter((set) => set.exercise_id === entry.exercise_id).length
+          const isDone = doneCount >= entry.sets
+          const isCurrent = idx === index
+          return (
+            <button
+              key={`${entry.exercise_id}-${idx}`}
+              type="button"
+              aria-current={isCurrent ? 'step' : undefined}
+              aria-label={`Go to ${entry.exercise.name}, ${doneCount} of ${entry.sets} sets complete`}
+              onClick={() => setIndex(idx)}
+              className={`flex min-w-36 max-w-48 shrink-0 items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
+                isCurrent
+                  ? 'border-[#ff4d0a]/70 bg-[#ff4d0a]/10'
+                  : isDone
+                    ? 'border-emerald-500/25 bg-emerald-500/[.06]'
+                    : 'border-white/8 bg-white/[.025] hover:border-white/20'
+              }`}
+            >
+              <span className={`flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
+                isDone ? 'bg-emerald-500/15 text-emerald-300' : isCurrent ? 'bg-[#ff4d0a]/20 text-[#ff8659]' : 'bg-white/[.07] text-white/50'
+              }`}>
+                {isDone ? <Check size={13}/> : idx + 1}
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-xs font-medium text-white/85">{entry.exercise.name}</span>
+                <span className="mt-0.5 block text-[10px] tabular-nums text-white/40">{Math.min(doneCount, entry.sets)}/{entry.sets} sets</span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
     </div>
 
     {restLeft > 0 && (
@@ -2056,6 +2218,5 @@ export function ConnectedWorkoutSession({
       <button disabled={busy} onClick={() => void endSession('completed')} className="rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-emerald-300 hover:border-emerald-400/50 disabled:opacity-50"><Check className="mr-1 inline" size={15}/>Finish early</button>
       <button disabled={busy} onClick={() => void logSet()} className="flex-1 rounded-xl bg-[#ff4d0a] px-4 py-3 text-sm font-bold text-black disabled:opacity-50">{busy ? 'Saving…' : completedSets + 1 < exercise.sets ? 'Log set' : index < exercises.length - 1 ? 'Log set & next' : 'Log set & finish'} <ArrowRight className="ml-1 inline" size={15}/></button>
     </div>
-    <div className="mt-5 h-1 overflow-hidden rounded bg-white/10"><div className="h-full rounded bg-[#ff4d0a] transition-all" style={{ width: `${Math.min(100, (record.sets.length / totalTargetSets) * 100)}%` }}/></div>
   </section>
 }

@@ -63,11 +63,11 @@ Defaults target local SQLite: `sqlite+aiosqlite:///./vytal.db`.
 Run the API:
 
 ```bash
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --port 8010
 ```
 
 - Health: `GET /health`
-- Interactive API docs (FastAPI): typically `http://127.0.0.1:8000/docs`
+- Interactive API docs (FastAPI): typically `http://127.0.0.1:8010/docs`
 
 ## Environment variables
 
@@ -78,11 +78,13 @@ Configure via `.env` (see `.env.example`). Common variables include:
 | `DATABASE_URL` | Main DB URL (SQLite async for local, Postgres `postgresql+asyncpg://...` for prod) |
 | `TEST_DATABASE_URL` | Test DB URL (defaults to SQLite async in test setup) |
 | `JWT_SECRET_KEY` | **Required.** JWT signing secret (must be set; v3 enforces strong non-placeholder secrets in validated settings) |
+| `CORS_ORIGINS` | Comma-separated exact frontend origins allowed to call the API; configure the Vercel production/custom domains here |
 | `AIKILAB_API_KEY` / `AIKILAB_BASE_URL` / model settings | AI provider configuration for live chat/agent features (as used by the app config) |
 
 Notes:
 - All protected endpoints require `Authorization: Bearer <jwt>` (except auth + `/health`).
 - Chat requires valid AI provider configuration for live responses; automated tests mock the AI client.
+- Localhost CORS origins are enabled only in development/test. Production deployments must set `CORS_ORIGINS` to explicit origins without paths or trailing slashes; `*` is rejected.
 
 ## Database migrations (Alembic)
 
